@@ -717,8 +717,8 @@
     bindEvents();
     if (state.token) {
       try {
-        const userResponse = await api("/me/profile");
-        state.profile = userResponse;
+        state.user = await api("/auth/me");
+        state.profile = await api("/me/profile");
         const user = await api("/me/skills");
         state.skills = user || [];
       } catch (error) {
