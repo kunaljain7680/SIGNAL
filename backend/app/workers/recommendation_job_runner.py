@@ -84,7 +84,7 @@ async def run_recommendation_job(
     session_factory: async_sessionmaker[AsyncSession] = AsyncSessionLocal,
     now_factory: Callable[[], datetime] = _utcnow,
 ) -> RecommendationJobResult:
-    """Run or resume one daily user job; duplicate triggers share one idempotency key."""
+    """Run or resume one daily user job with persisted idempotency and retry state."""
     now = now_factory()
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("Recommendation job clock must be timezone-aware.")
@@ -122,7 +122,7 @@ async def run_recommendation_job(
                     0,
                     {},
                 )
-            if job.status == "DEAD_LETTER" or job.status == "FAILED":
+            if job.status in {"DEAD_LETTER", "FAILED"}:
                 return RecommendationJobResult(
                     user_id,
                     run_date,
@@ -141,11 +141,7 @@ async def run_recommendation_job(
                 and job.started_at is not None
                 and job.started_at > now - timedelta(minutes=STALE_RUNNING_JOB_MINUTES)
             ):
-                return RecommendationJobResult(
-                    user_id,
-                    run_date,
-                    "RUNNING",
-                )
+                return RecommendationJobResult(user_id, run_date, "RUNNING")
 
             job.status = "RUNNING"
             job.current_step = "RANK"
@@ -155,6 +151,8 @@ async def run_recommendation_job(
             job.error_message = None
             job.updated_at = now
 
+    # Ranking is deterministic and writes the numeric result before optional
+    # explanation text is attempted. Its failure follows the job retry state.
     try:
         async with session_factory() as session:
             generated: RecommendationRunSummary = await generate_user_recommendations(
@@ -162,70 +160,6 @@ async def run_recommendation_job(
                 user_id,
                 recommendation_date=run_date,
             )
-    async with session_factory() as session:
-        async with session.begin():
-            job = await session.scalar(
-                select(RecommendationJob)
-                .where(RecommendationJob.idempotency_key == idempotency_key)
-                .with_for_update()
-            )
-            if job is None:
-                raise LookupError("Recommendation job disappeared before explanation.")
-            job.current_step = "REASONING"
-            job.updated_at = now_factory().astimezone(timezone.utc)
-
-    # AI text is enrichment only. Any provider or formatting failure leaves
-    # the deterministic template written by the ranking stage intact.
-    explanation_summary = None
-    try:
-        async with session_factory() as session:
-            explanation_summary = await enrich_recommendation_explanations(
-                session,
-                user_id,
-                run_date,
-                recommendation_job_id=(
-                    await session.scalar(
-                        select(RecommendationJob.id).where(
-                            RecommendationJob.idempotency_key == idempotency_key
-                        )
-                    )
-                ),
-            )
-    except Exception:
-        logger.exception(
-            "Recommendation explanation enrichment failed for user %s; "
-            "deterministic explanation text is retained.",
-            user_id,
-        )
-
-    explanation_payload = (
-        {
-            "recommendations_examined": explanation_summary.recommendations_examined,
-            "explanations_written": explanation_summary.explanations_written,
-            "template_fallbacks": explanation_summary.template_fallbacks,
-            "skipped_no_provider": explanation_summary.skipped_no_provider,
-            "provider_failures": explanation_summary.provider_failures,
-        }
-        if explanation_summary is not None
-        else {
-            "status": "FAILED",
-            "fallback": "deterministic_template",
-        }
-    )
-
-    async with session_factory() as session:
-        async with session.begin():
-            job = await session.scalar(
-                select(RecommendationJob)
-                .where(RecommendationJob.idempotency_key == idempotency_key)
-                .with_for_update()
-            )
-            if job is None:
-                raise LookupError("Recommendation job disappeared before publishing.")
-            job.current_step = "PUBLISHING"
-            job.reasoning_payload = explanation_payload
-            job.updated_at = now_factory().astimezone(timezone.utc)
-
     except Exception as exc:
         failure_time = now_factory()
         if failure_time.tzinfo is None or failure_time.utcoffset() is None:
@@ -265,6 +199,70 @@ async def run_recommendation_job(
                     error_type=type(exc).__name__,
                     next_retry_at=job.next_retry_at,
                 )
+
+    # Explanations never change the score or category. Any provider/configuration
+    # problem leaves the deterministic template and still permits job completion.
+    explanation_summary = None
+    explanation_payload: dict[str, Any] = {
+        "status": "SKIPPED",
+        "fallback": "deterministic_template",
+    }
+    try:
+        async with session_factory() as session:
+            async with session.begin():
+                job = await session.scalar(
+                    select(RecommendationJob)
+                    .where(RecommendationJob.idempotency_key == idempotency_key)
+                    .with_for_update()
+                )
+                if job is None:
+                    raise LookupError("Recommendation job disappeared before reasoning.")
+                job.current_step = "REASONING"
+                job.updated_at = now_factory().astimezone(timezone.utc)
+
+        async with session_factory() as session:
+            job_id = await session.scalar(
+                select(RecommendationJob.id).where(
+                    RecommendationJob.idempotency_key == idempotency_key
+                )
+            )
+            explanation_summary = await enrich_recommendation_explanations(
+                session,
+                user_id,
+                run_date,
+                recommendation_job_id=job_id,
+            )
+        explanation_payload = {
+            "status": "COMPLETED",
+            "recommendations_examined": explanation_summary.recommendations_examined,
+            "explanations_written": explanation_summary.explanations_written,
+            "template_fallbacks": explanation_summary.template_fallbacks,
+            "skipped_no_provider": explanation_summary.skipped_no_provider,
+            "provider_failures": explanation_summary.provider_failures,
+        }
+    except Exception:
+        logger.exception(
+            "Recommendation explanation stage failed for user %s; "
+            "numeric recommendations remain saved and template text is retained.",
+            user_id,
+        )
+        explanation_payload = {
+            "status": "FAILED",
+            "fallback": "deterministic_template",
+        }
+
+    async with session_factory() as session:
+        async with session.begin():
+            job = await session.scalar(
+                select(RecommendationJob)
+                .where(RecommendationJob.idempotency_key == idempotency_key)
+                .with_for_update()
+            )
+            if job is None:
+                raise LookupError("Recommendation job disappeared before publishing.")
+            job.current_step = "PUBLISHING"
+            job.reasoning_payload = explanation_payload
+            job.updated_at = now_factory().astimezone(timezone.utc)
 
     completed_at = now_factory()
     if completed_at.tzinfo is None or completed_at.utcoffset() is None:
