@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
 from app.core.database import get_db
-from app.api.endpoints import technologies, technology_candidates, auth, profile, recommendations, admin
+from app.api.endpoints import technologies, technology_candidates, auth, profile, recommendations, admin, telemetry
 
 app = FastAPI(title="SIGNAL Foundation API")
 
@@ -44,3 +44,4 @@ app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(profile.router, prefix="/me", tags=["profile"])
 app.include_router(recommendations.router, prefix="/recommendations", tags=["recommendations"])
 app.include_router(admin.router, prefix="/admin", tags=["admin"])
+app.include_router(telemetry.router, prefix="/me", tags=["telemetry"])
