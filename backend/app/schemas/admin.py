@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -33,7 +33,7 @@ class IngestionFailureAdminResponse(BaseModel):
 class RecommendationJobAdminResponse(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
-    recommendation_date: str
+    recommendation_date: date
     idempotency_key: str
     status: str
     current_step: str
