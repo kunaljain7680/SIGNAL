@@ -8,6 +8,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "SIGNAL"
+    CORS_ORIGINS: str = "http://127.0.0.1:5500,http://localhost:5500"
     DATABASE_URL: str = "postgresql+asyncpg://signal_user:signal_password@localhost:5432/signal_db"
     SIGNAL_GITHUB_PAT: str | None = None
 
