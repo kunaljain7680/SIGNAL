@@ -85,6 +85,7 @@ def calculate_personal_relevance(
     domain_tags: list[str],
     target_domains: list[str],
     interests: list[str],
+    career_goal: str | None = None,
     skill_ids: set[uuid.UUID],
     relationships: Iterable[tuple[uuid.UUID, uuid.UUID, float]],
     learning_effort_hours_estimate: int | None,
@@ -103,6 +104,14 @@ def calculate_personal_relevance(
         for value in (*target_domains, *interests)
         if isinstance(value, str) and value.strip()
     }
+    # Treat a saved career-goal phrase as additional profile context only
+    # when it explicitly contains a tracked domain tag. This keeps the
+    # match deterministic and avoids an LLM guessing a user's intent.
+    goal_text = career_goal.casefold() if isinstance(career_goal, str) else ""
+    if goal_text:
+        profile_tags.update(
+            tag for tag in normalized_tags if tag in goal_text
+        )
     domain_match = (
         len(normalized_tags & profile_tags) / len(normalized_tags)
         if normalized_tags
@@ -322,6 +331,7 @@ async def generate_user_recommendations(
             domain_tags=technology.domain_tags,
             target_domains=profile.target_domains,
             interests=profile.interests,
+            career_goal=profile.career_goal,
             skill_ids=current_skill_ids,
             pending_skill_ids=pending_skill_ids,
             relationships=relationships,
