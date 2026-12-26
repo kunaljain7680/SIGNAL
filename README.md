@@ -68,6 +68,11 @@ From the repository root:
 
 ~~~powershell
 Copy-Item .env.example .env
+cd backend
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+cd ..
 ~~~
 
 Set DATABASE_URL to the local Docker PostgreSQL URL. Keep existing local database values unchanged if already configured.
