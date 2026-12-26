@@ -25,6 +25,7 @@ from app.workers.run_once import (
 logger = logging.getLogger(__name__)
 
 SCHEDULER_POLL_INTERVAL_SECONDS = 60
+MAX_CONCURRENT_SOURCE_RUNS = 3
 
 
 def _utcnow() -> datetime:
@@ -64,7 +65,9 @@ async def _get_due_connector_names(
     }
     due: list[str] = []
 
-    # Preserve registry order so all provider work remains sequential and predictable.
+    # Preserve registry order when dispatching, while independent source runs
+    # execute concurrently under a small bound. Each connector keeps its own
+    # sequential scope/rate-limit handling inside run_source_once.
     for connector_name in CONNECTORS:
         source_identity = CONNECTOR_SOURCE_IDENTITY.get(connector_name)
         if source_identity is None:
@@ -210,39 +213,46 @@ async def run_due_sources_once(
     now = _as_utc(now_factory(), "Scheduler clock")
     due_connectors = await _get_due_connector_names(now, session_factory)
 
-    for connector_name in due_connectors:
-        source_identity = CONNECTOR_SOURCE_IDENTITY[connector_name]
-        attempt_started_at = _as_utc(now_factory(), "Scheduler attempt start")
-        try:
-            outcome: RunOutcome = await run_source_once(
-                connector_name,
-                session_factory=session_factory,
-                now_factory=now_factory,
-            )
-            logger.info(
-                "Scheduled source %s finished with status %s.",
-                connector_name,
-                outcome.status,
-            )
-        except Exception as exc:
-            logger.exception(
-                "Unexpected exception escaped scheduled source %s.",
-                connector_name,
-            )
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_SOURCE_RUNS)
+
+    async def run_one(connector_name: str) -> None:
+        async with semaphore:
+            source_identity = CONNECTOR_SOURCE_IDENTITY[connector_name]
+            attempt_started_at = _as_utc(now_factory(), "Scheduler attempt start")
             try:
-                await _record_scheduler_failure(
-                    connector_name=connector_name,
-                    source_identity=source_identity,
-                    attempt_started_at=attempt_started_at,
-                    error=exc,
+                outcome: RunOutcome = await run_source_once(
+                    connector_name,
                     session_factory=session_factory,
                     now_factory=now_factory,
                 )
-            except Exception:
+                logger.info(
+                    "Scheduled source %s finished with status %s.",
+                    connector_name,
+                    outcome.status,
+                )
+            except Exception as exc:
                 logger.exception(
-                    "Could not persist scheduler failure for source %s.",
+                    "Unexpected exception escaped scheduled source %s.",
                     connector_name,
                 )
+                try:
+                    await _record_scheduler_failure(
+                        connector_name=connector_name,
+                        source_identity=source_identity,
+                        attempt_started_at=attempt_started_at,
+                        error=exc,
+                        session_factory=session_factory,
+                        now_factory=now_factory,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not persist scheduler failure for source %s.",
+                        connector_name,
+                    )
+
+    await asyncio.gather(
+        *(run_one(connector_name) for connector_name in due_connectors)
+    )
 
 
 async def run_scheduler_forever(

@@ -159,7 +159,7 @@ class IngestionSchedulerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(due, [])
 
-    async def test_due_sources_run_sequentially_and_exception_is_isolated(self):
+    async def test_due_sources_run_concurrently_and_exception_is_isolated(self):
         store = _FakeStore(
             [
                 _source("Hacker News", "hn", 6 * 60 * 60),
@@ -191,7 +191,7 @@ class IngestionSchedulerTests(unittest.IsolatedAsyncioTestCase):
                 now_factory=lambda: NOW,
             )
 
-        self.assertEqual(calls, ["hn_algolia", "remotive"])
+        self.assertEqual(set(calls), {"hn_algolia", "remotive"})
         record_failure.assert_awaited_once()
         self.assertEqual(
             record_failure.await_args.kwargs["connector_name"],

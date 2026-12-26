@@ -29,9 +29,7 @@ from app.services.github_normalization import normalize_github_scoped_events
 from app.services.hn_normalization import normalize_hn_scoped_events
 from app.services.remotive_normalization import normalize_remotive_events
 from app.services.trend_engine import compute_signal_snapshots
-from app.services.recommendation_engine import generate_user_recommendations
-from app.models.user import User
-from sqlalchemy import select
+from app.workers.recommendation_worker import run_recommendations_for_active_users
 from app.workers.run_once import run_source_once
 
 
@@ -117,34 +115,9 @@ async def run_pipeline(
     async with AsyncSessionLocal() as db:
         summary["trend_engine"] = asdict(await compute_signal_snapshots(db))
 
-    async with AsyncSessionLocal() as db:
-        active_user_ids = list(
-            await db.scalars(
-                select(User.id)
-                .where(User.is_active.is_(True))
-                .order_by(User.created_at.asc())
-            )
-        )
-
-    recommendation_results = []
-    for user_id in active_user_ids:
-        async with AsyncSessionLocal() as db:
-            try:
-                generated = await generate_user_recommendations(db, user_id)
-                recommendation_results.append(asdict(generated))
-            except Exception as exc:
-                logger.exception(
-                    "Recommendation generation failed for user %s.",
-                    user_id,
-                )
-                recommendation_results.append(
-                    {
-                        "user_id": str(user_id),
-                        "status": "ERROR",
-                        "error_type": type(exc).__name__,
-                    }
-                )
-    summary["recommendations"] = recommendation_results
+    summary["recommendations"] = asdict(
+        await run_recommendations_for_active_users()
+    )
 
     return summary
 
