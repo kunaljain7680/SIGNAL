@@ -29,6 +29,7 @@ from app.services.github_normalization import normalize_github_scoped_events
 from app.services.hn_normalization import normalize_hn_scoped_events
 from app.services.remotive_normalization import normalize_remotive_events
 from app.services.trend_engine import compute_signal_snapshots
+from app.services.user_affinity import recompute_pending_user_affinity
 from app.workers.recommendation_worker import run_recommendations_for_active_users
 from app.workers.run_once import run_source_once
 
@@ -114,6 +115,11 @@ async def run_pipeline(
 
     async with AsyncSessionLocal() as db:
         summary["trend_engine"] = asdict(await compute_signal_snapshots(db))
+
+    async with AsyncSessionLocal() as db:
+        summary["user_affinity"] = asdict(
+            await recompute_pending_user_affinity(db, batch_size=batch_size)
+        )
 
     summary["recommendations"] = asdict(
         await run_recommendations_for_active_users()

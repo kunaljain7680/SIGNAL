@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.database import AsyncSessionLocal
 from app.models.recommendation_job import RecommendationJob
+from app.models.user_domain_affinity import UserDomainAffinity
 from app.services.recommendation_explanations import enrich_recommendation_explanations
 from app.services.recommendation_engine import (
     RecommendationRunSummary,
@@ -155,10 +156,21 @@ async def run_recommendation_job(
     # explanation text is attempted. Its failure follows the job retry state.
     try:
         async with session_factory() as session:
+            affinity_rows = await session.execute(
+                select(
+                    UserDomainAffinity.domain_tag,
+                    UserDomainAffinity.affinity_score,
+                ).where(UserDomainAffinity.user_id == user_id)
+            )
+            affinity_by_domain = {
+                domain: float(score)
+                for domain, score in affinity_rows.all()
+            }
             generated: RecommendationRunSummary = await generate_user_recommendations(
                 session,
                 user_id,
                 recommendation_date=run_date,
+                affinity_by_domain=affinity_by_domain,
             )
     except Exception as exc:
         failure_time = now_factory()
