@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: signal-api
+    runtime: python
+    plan: free
+    branch: implementation/full-architecture
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: SIGNAL_ADMIN_TOKEN
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SIGNAL_GITHUB_PAT
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+
+  - type: web
+    name: signal-frontend
+    runtime: static
+    plan: free
+    branch: implementation/full-architecture
+    rootDir: frontend
+    buildCommand: sh build.sh
+    staticPublishPath: .
+    envVars:
+      - key: SIGNAL_API_BASE
+        fromService:
+          type: web
+          name: signal-api
+          property: host

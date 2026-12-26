@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.core.cors import normalize_cors_origins
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
@@ -9,15 +10,14 @@ from app.api.endpoints import technologies, technology_candidates, auth, profile
 
 app = FastAPI(title="SIGNAL Foundation API")
 
-# The Phase 1 HTML dashboard is served separately by Python's local static server.
-# Only the two documented local dashboard origins are allowed.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
+    allow_origins=normalize_cors_origins(settings.CORS_ORIGINS),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization", "X-SIGNAL-ADMIN-TOKEN"],
 )
+
 
 @app.get("/health")
 async def health_check(db: AsyncSession = Depends(get_db)):
@@ -27,6 +27,7 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         return {"status": "ok"}
     except Exception:
         raise HTTPException(status_code=500, detail="Database connection failed")
+
 
 app.include_router(
     technologies.router,

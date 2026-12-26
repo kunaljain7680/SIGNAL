@@ -58,6 +58,10 @@ jobs:
         run: node --check frontend/app.js
 
       - name: Check static-site build script
-        run: sh -n frontend/build.sh
+        run: |
+          sh -n frontend/build.sh
+          SIGNAL_API_BASE=signal-api.example.com sh frontend/build.sh
+          grep -F 'apiBaseUrl: "https://signal-api.example.com"' frontend/config.js
+
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v

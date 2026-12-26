@@ -1,0 +1,31 @@
+name: SIGNAL database migrations
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.SIGNAL_DATABASE_URL }}
+      PYTHONPATH: backend
+    steps:
+      - name: Validate database connection secret
+        run: test -n "$DATABASE_URL"
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Apply database migrations
+        working-directory: backend
+        run: alembic upgrade head

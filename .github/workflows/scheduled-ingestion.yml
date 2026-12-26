@@ -17,9 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      DATABASE_URL: \${{ secrets.SIGNAL_DATABASE_URL }}
-      SIGNAL_GITHUB_PAT: \${{ secrets.SIGNAL_GITHUB_PAT }}
+      DATABASE_URL: ${{ secrets.SIGNAL_DATABASE_URL }}
+      SIGNAL_GITHUB_PAT: ${{ secrets.SIGNAL_GITHUB_PAT }}
     steps:
+      - name: Validate database connection secret
+        run: test -n "$DATABASE_URL"
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Python
