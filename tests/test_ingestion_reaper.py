@@ -60,7 +60,7 @@ class TestStaleIngestionRunReaper(unittest.IsolatedAsyncioTestCase):
         count = await reap_stale_ingestion_runs(session_factory=factory, now=NOW)
 
         self.assertEqual(count, 0)
-        session.get.assert_not_awaited()
+        session.get.assert_not_called()
         session.scalars.assert_awaited_once()
 
 
