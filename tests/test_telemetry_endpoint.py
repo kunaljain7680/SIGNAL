@@ -77,7 +77,7 @@ class TestTelemetryEndpoint(unittest.TestCase):
 
         statement = self.mock_db.execute.await_args.args[0]
         compiled = statement.compile(dialect=postgresql.dialect())
-        self.assertIn("mastered", compiled.params.values())
+        self.assertIn("current", compiled.params.values())
         self.assertIn(self.user.id, compiled.params.values())
         self.assertIn(self.technology_id, compiled.params.values())
         self.mock_db.commit.assert_awaited_once()
