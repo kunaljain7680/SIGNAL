@@ -112,7 +112,7 @@ async def search_technologies(
     result = await db.execute(statement)
     response: list[TechnologySearchResponse] = []
     for technology, alias_match, similarity_score in result.all():
-        if exact_name_value := (technology.canonical_name.casefold() == normalized_term):
+        if technology.canonical_name.casefold() == normalized_term:
             match_type = "exact_name"
             score = 1.0
         elif alias_match:
