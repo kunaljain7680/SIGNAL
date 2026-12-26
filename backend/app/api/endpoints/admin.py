@@ -213,4 +213,5 @@ async def recover_recommendation_job(
     await db.commit()
 
     await run_recommendation_job(user_id, recommendation_date=run_date)
-    return await db.get(RecommendationJob, job_id)
+    await db.refresh(job)
+    return job
