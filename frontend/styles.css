@@ -362,3 +362,19 @@ h1 em { font-style: normal; color: #a594ff; }
   .footer-tagline { display: block; padding: 5px 0 0; }
   .candidate-row { grid-template-columns: 1fr; }
 }
+
+
+/* Operations telemetry summary */
+.operations-metrics-panel { margin-top: 14px; }
+.ops-metric-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.ops-metric-card { min-width: 0; padding: 14px; border: 1px solid var(--line,rgba(255,255,255,.08)); border-radius: 12px; background: rgba(255,255,255,.018); display: flex; flex-direction: column; gap: 7px; }
+.ops-metric-card > span { color: var(--muted,#9291a8); font: 9px "DM Mono",monospace; letter-spacing: .08em; }
+.ops-metric-card > strong { color: var(--text,#f4f1ff); font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ops-metric-card > small, .ops-source-row > small { color: var(--muted,#9291a8); font-size: 10px; line-height: 1.5; }
+.ops-source-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+.ops-source-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 10px; border-radius: 9px; background: rgba(255,255,255,.025); }
+.ops-source-row > strong { font-size: 11px; }
+.ops-source-row > small { width: 100%; }
+@media (max-width: 760px) {
+  .ops-metric-grid, .ops-source-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

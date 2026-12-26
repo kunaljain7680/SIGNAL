@@ -670,10 +670,60 @@
     });
   }
 
+  function renderOperationsMetrics() {
+    const metrics = state.operations.metrics;
+    const grid = $("#ops-metrics-grid");
+    const sources = $("#ops-source-metrics");
+    if (!metrics) {
+      grid.innerHTML = '<div class="empty-inline">Load operations to calculate metrics.</div>';
+      sources.innerHTML = "";
+      return;
+    }
+
+    const pending = metrics.pipeline.pending_ingestion_runs +
+      metrics.pipeline.pending_recommendation_jobs;
+    const deadLetters = metrics.pipeline.ingestion_run_dead_letters +
+      metrics.pipeline.ingestion_failure_dead_letters +
+      metrics.pipeline.recommendation_dead_letters;
+    const totalEvents = metrics.sources.reduce((sum, source) => sum + source.events_24h, 0);
+    const llmFailureRate = metrics.ai.attempts_24h
+      ? Math.round((metrics.ai.failures_24h / metrics.ai.attempts_24h) * 100) + "% failures"
+      : "No provider attempts";
+    const cards = [
+      ["PENDING WORK", pending, "Ingestion + recommendation queues"],
+      ["DEAD LETTERS", deadLetters, "Runs, quarantined events and jobs"],
+      ["RAW EVENTS · 24H", totalEvents, "Persisted source events"],
+      ["SIGNAL SNAPSHOTS · 24H", metrics.analysis.signal_snapshots_24h, "Computed snapshots"],
+      ["AI COST · 24H", "$" + Number(metrics.ai.estimated_cost_usd_24h).toFixed(4), metrics.ai.input_tokens_24h + " input · " + metrics.ai.output_tokens_24h + " output tokens"],
+      ["AI AVG LATENCY", metrics.ai.average_latency_ms_24h == null ? "—" : metrics.ai.average_latency_ms_24h + " ms", llmFailureRate],
+      ["CATEGORY CHANGES · 24H", metrics.analysis.recommendation_category_changes_24h, "Recommendation history rows"]
+    ];
+    grid.innerHTML = cards.map(card =>
+      '<article class="ops-metric-card"><span>' + escapeHtml(card[0]) + '</span><strong>' +
+      escapeHtml(card[1]) + '</strong><small>' + escapeHtml(card[2]) + '</small></article>'
+    ).join("");
+
+    sources.innerHTML = metrics.sources.length ? metrics.sources.map(source => {
+      const freshness = source.freshness_seconds == null
+        ? "never run"
+        : Math.floor(source.freshness_seconds / 3600) + "h ago";
+      const failureRate = source.failure_rate_24h == null
+        ? "no runs"
+        : Math.round(source.failure_rate_24h * 100) + "% failed";
+      return '<div class="ops-source-row"><strong>' + escapeHtml(source.name) + '</strong>' +
+        '<span class="status-chip ' + escapeHtml(String(source.health_status).toLowerCase()) + '">' +
+        escapeHtml(source.health_status) + '</span><small>' +
+        escapeHtml(source.events_24h + " events · " + source.runs_24h + " runs · " +
+          failureRate + " · " + freshness) +
+        '</small></div>';
+    }).join("") : '<div class="empty-inline">No source rows are configured.</div>';
+  }
+
   function renderOperations() {
     const runs = state.operations.ingestionRuns || [];
     const failures = state.operations.ingestionFailures || [];
     const jobs = state.operations.recommendationJobs || [];
+    renderOperationsMetrics();
 
     $("#ingestion-run-list").innerHTML = runs.length ? runs.map(run =>
       '<div class="operation-row"><div class="operation-copy"><div class="operation-title"><strong>' +
@@ -727,20 +777,23 @@
     state.adminToken = token;
     $("#operations-status").textContent = "Loading protected operational state…";
     try {
-      const [ingestionRuns, ingestionFailures, recommendationJobs] = await Promise.all([
+      const [ingestionRuns, ingestionFailures, recommendationJobs, metrics] = await Promise.all([
         adminApi("/admin/ingestion-runs?limit=30"),
         adminApi("/admin/ingestion-failures?limit=30"),
-        adminApi("/admin/recommendation-jobs?limit=30")
+        adminApi("/admin/recommendation-jobs?limit=30"),
+        adminApi("/admin/metrics")
       ]);
       state.operations = {
         ingestionRuns: ingestionRuns || [],
         ingestionFailures: ingestionFailures || [],
-        recommendationJobs: recommendationJobs || []
+        recommendationJobs: recommendationJobs || [],
+        metrics: metrics || null
       };
       $("#operations-status").textContent =
         state.operations.ingestionRuns.length + " runs · " +
         state.operations.ingestionFailures.length + " failures · " +
-        state.operations.recommendationJobs.length + " recommendation jobs";
+        state.operations.recommendationJobs.length + " recommendation jobs · " +
+        (state.operations.metrics ? "metrics refreshed " + formatDate(state.operations.metrics.generated_at) : "metrics unavailable");
       renderOperations();
     } catch (error) {
       $("#operations-status").textContent = error.message;
