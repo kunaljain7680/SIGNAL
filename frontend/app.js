@@ -542,12 +542,24 @@
     state.selectedTechnology = technology;
     $("#technology-modal").classList.remove("hidden");
     $("#technology-detail").innerHTML = '<div class="empty-inline">Loading signal and evidence…</div>';
+    if (state.token) {
+      api("/me/telemetry", {
+        method: "POST",
+        body: JSON.stringify({technology_id: technologyId, event_type: "viewed"})
+      }).catch(() => {});
+    }
     const [signalResult, evidenceResult] = await Promise.allSettled([
       api("/technologies/" + encodeURIComponent(technologyId) + "/signal"),
       api("/technologies/" + encodeURIComponent(technologyId) + "/evidence?limit=20")
     ]);
     const signal = signalResult.status === "fulfilled" ? signalResult.value : null;
     const evidence = evidenceResult.status === "fulfilled" ? evidenceResult.value : [];
+    if (state.token && evidence.length) {
+      api("/me/telemetry", {
+        method: "POST",
+        body: JSON.stringify({technology_id: technologyId, event_type: "opened_evidence"})
+      }).catch(() => {});
+    }
     const conf = confidenceOf(signal);
     const recommendation = state.recommendations.find(item => item.technology_id === technologyId);
     $("#technology-detail").innerHTML =
