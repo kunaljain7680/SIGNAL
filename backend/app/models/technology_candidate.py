@@ -17,6 +17,11 @@ class TechnologyCandidate(Base):
     mention_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     mention_text: Mapped[str] = mapped_column(Text, nullable=False)
     suggested_canonical_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    matched_technology_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("technologies.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     is_known_alias: Mapped[bool] = mapped_column(Boolean, nullable=False)
     is_new_technology: Mapped[bool] = mapped_column(Boolean, nullable=False)
     is_noise: Mapped[bool] = mapped_column(Boolean, nullable=False)

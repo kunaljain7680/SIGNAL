@@ -5,6 +5,7 @@ from app.models.technology_candidate import TechnologyCandidate
 from app.models.technology_relationship import TechnologyRelationship
 from app.models.evidence_cluster import EvidenceCluster
 from app.models.ingestion_run import IngestionRun
+from app.models.llm_usage import LLMUsage
 from app.models.source import Source
 from app.models.source_event import SourceEvent
 from app.models.source_event_scope import SourceEventScope
@@ -22,4 +23,5 @@ __all__ = [
     "EvidenceCluster",
     "SignalSnapshot",
     "IngestionRun",
+    "LLMUsage",
 ]

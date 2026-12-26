@@ -11,7 +11,13 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://signal_user:signal_password@localhost:5432/signal_db"
     SIGNAL_GITHUB_PAT: str | None = None
 
-    # Load the repository-root .env without copying values into source control.
+    # Optional free-tier AI providers. No network calls are made when keys are absent.
+    GEMINI_API_KEY: str | None = None
+    GROQ_API_KEY: str | None = None
+    GEMINI_ENTITY_MODEL: str = "gemini-3.8-flash"
+    GROQ_ENTITY_MODEL: str = "openai/gpt-oss-120b"
+    SIGNAL_ADMIN_TOKEN: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
