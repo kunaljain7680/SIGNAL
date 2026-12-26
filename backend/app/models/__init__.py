@@ -1,5 +1,6 @@
 from app.models.normalized_event import NormalizedEvent
 from app.models.signal_snapshot import SignalSnapshot
+from app.models.scoring_config import ScoringConfig
 from app.models.technology_alias import TechnologyAlias
 from app.models.technology_candidate import TechnologyCandidate
 from app.models.technology_relationship import TechnologyRelationship
@@ -22,6 +23,7 @@ __all__ = [
     "NormalizedEvent",
     "EvidenceCluster",
     "SignalSnapshot",
+    "ScoringConfig",
     "IngestionRun",
     "LLMUsage",
 ]
