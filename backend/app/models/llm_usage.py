@@ -22,6 +22,16 @@ class LLMUsage(Base):
         ForeignKey("normalized_events.id", ondelete="SET NULL"),
         nullable=True,
     )
+    recommendation_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("recommendation_jobs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    recommendation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("recommendations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     technology_candidate_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("technology_candidates.id", ondelete="SET NULL"),
