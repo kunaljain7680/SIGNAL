@@ -84,7 +84,7 @@ async def run_recommendations_for_active_users(
             )
             .order_by(
                 RecommendationJob.recommendation_date.asc(),
-                RecommendationJob.created_at.asc(),
+                RecommendationJob.id.asc(),
             )
             .limit(MAX_RECOVERY_JOBS_PER_CYCLE)
         )
