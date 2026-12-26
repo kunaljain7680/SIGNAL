@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str | None = None
     GEMINI_ENTITY_MODEL: str = "gemini-3.8-flash"
     GROQ_ENTITY_MODEL: str = "openai/gpt-oss-120b"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     SIGNAL_ADMIN_TOKEN: str | None = None
 
     model_config = SettingsConfigDict(
