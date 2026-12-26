@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
@@ -15,11 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.database import AsyncSessionLocal
 from app.models.recommendation_job import RecommendationJob
+from app.services.recommendation_explanations import enrich_recommendation_explanations
 from app.services.recommendation_engine import (
     RecommendationRunSummary,
     generate_user_recommendations,
 )
 
+
+logger = logging.getLogger(__name__)
 
 RECOMMENDATION_RETRY_BACKOFF_SECONDS = (30, 120, 480)
 STALE_RUNNING_JOB_MINUTES = 30
@@ -34,6 +38,8 @@ class RecommendationJobResult:
     category_counts: dict[str, int] | None = None
     error_type: str | None = None
     next_retry_at: datetime | None = None
+    explanations_written: int = 0
+    explanation_fallbacks: int = 0
 
 
 def recommendation_job_idempotency_key(
@@ -156,6 +162,70 @@ async def run_recommendation_job(
                 user_id,
                 recommendation_date=run_date,
             )
+    async with session_factory() as session:
+        async with session.begin():
+            job = await session.scalar(
+                select(RecommendationJob)
+                .where(RecommendationJob.idempotency_key == idempotency_key)
+                .with_for_update()
+            )
+            if job is None:
+                raise LookupError("Recommendation job disappeared before explanation.")
+            job.current_step = "REASONING"
+            job.updated_at = now_factory().astimezone(timezone.utc)
+
+    # AI text is enrichment only. Any provider or formatting failure leaves
+    # the deterministic template written by the ranking stage intact.
+    explanation_summary = None
+    try:
+        async with session_factory() as session:
+            explanation_summary = await enrich_recommendation_explanations(
+                session,
+                user_id,
+                run_date,
+                recommendation_job_id=(
+                    await session.scalar(
+                        select(RecommendationJob.id).where(
+                            RecommendationJob.idempotency_key == idempotency_key
+                        )
+                    )
+                ),
+            )
+    except Exception:
+        logger.exception(
+            "Recommendation explanation enrichment failed for user %s; "
+            "deterministic explanation text is retained.",
+            user_id,
+        )
+
+    explanation_payload = (
+        {
+            "recommendations_examined": explanation_summary.recommendations_examined,
+            "explanations_written": explanation_summary.explanations_written,
+            "template_fallbacks": explanation_summary.template_fallbacks,
+            "skipped_no_provider": explanation_summary.skipped_no_provider,
+            "provider_failures": explanation_summary.provider_failures,
+        }
+        if explanation_summary is not None
+        else {
+            "status": "FAILED",
+            "fallback": "deterministic_template",
+        }
+    )
+
+    async with session_factory() as session:
+        async with session.begin():
+            job = await session.scalar(
+                select(RecommendationJob)
+                .where(RecommendationJob.idempotency_key == idempotency_key)
+                .with_for_update()
+            )
+            if job is None:
+                raise LookupError("Recommendation job disappeared before publishing.")
+            job.current_step = "PUBLISHING"
+            job.reasoning_payload = explanation_payload
+            job.updated_at = now_factory().astimezone(timezone.utc)
+
     except Exception as exc:
         failure_time = now_factory()
         if failure_time.tzinfo is None or failure_time.utcoffset() is None:
@@ -222,4 +292,14 @@ async def run_recommendation_job(
         status="COMPLETED",
         recommendations_written=generated.recommendations_written,
         category_counts=generated.category_counts,
+        explanations_written=(
+            explanation_summary.explanations_written
+            if explanation_summary is not None
+            else 0
+        ),
+        explanation_fallbacks=(
+            explanation_summary.template_fallbacks
+            if explanation_summary is not None
+            else generated.recommendations_written
+        ),
     )
