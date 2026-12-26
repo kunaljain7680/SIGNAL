@@ -204,3 +204,17 @@ These are live-data, account-ownership and final demonstration tasks, not unreso
 
 - Added a database-backed acceptance test that invokes the protected 24-hour operations aggregation against the freshly migrated CI PostgreSQL schema. It exercises the actual SQL for source/event/run aggregates, resolution methods, LLM usage, queue depth, dead letters, signal snapshots and recommendation-history changes, rather than relying only on a mocked endpoint test.
 - This closes the last database-query verification gap in the Operations dashboard. It does not replace deployment verification against the owner's Supabase database.
+
+### 2026-12-27 — User-facing product completion pass
+
+- **Personalise Radar navigation:** the CTA now checks the authenticated session. Signed-in users are taken to Career Profile; signed-out users are shown account creation.
+- **Technology discovery:** Explore now calls a server-side search endpoint. It ranks exact canonical-name matches, exact aliases and PostgreSQL `pg_trgm` similarity matches. The deterministic trigram matcher handles spelling variants; it is not an LLM task.
+- **Untracked technology requests:** a signed-in user can submit a missing term from Explore. When configured, the existing schema-validated LLM classifier classifies the term and records usage. When the optional AI provider is missing or returns no result, SIGNAL still persists an explicitly unclassified candidate with zero confidence for human review. No request silently creates a canonical technology.
+- **Taxonomy safety:** direct technology creation now requires the admin token. Candidate approval remains the canonical route for new technologies and aliases. The admin candidate response uses attribute-based serialization for SQLAlchemy rows.
+- **Automatic personal refresh:** profile changes, skill create/update/delete and learning completion/intent transactionally enqueue or reset the user's daily recommendation job. A background worker executes it; a read-only job-status endpoint exposes progress. A profile edit arriving during a running job marks one follow-up run so the latest profile is not lost.
+- **Registration identity:** new accounts require a display name. Existing accounts receive a backward-compatible display-name field populated from the email prefix. The authentication contract remains email/password as specified in the locked architecture; email OTP was not added because it requires a real mail-delivery provider and an explicit auth-design decision.
+- **Accessibility preferences:** the dashboard has persisted dark/light theme selection and a larger-text option. Common body copy, inputs, navigation and explanatory text have larger baseline sizes.
+- **Data freshness:** the source-health API now reports last attempt, last successful ingestion and next scheduled check. The dashboard reload button is labelled as a saved-data reload; it does not initiate external ingestion.
+- **Operational distinction:** local source ingestion plus analysis still uses `python scripts/run_signal_pipeline.py --ingest --batch-size 200`. The local scheduler only runs due source ingestion. Hosted schedules are not considered live until database secrets, hosted resources and the default-branch scheduling requirement are configured.
+- **Validation:** regression tests were added for trigram search, technology request queueing, recommendation-job requeue, telemetry-triggered refresh and registration display-name validation. Final CI status is recorded in the commit/Actions history after the latest push.
+
