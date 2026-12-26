@@ -4,12 +4,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock
 
+import httpx
+
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql.dml import Insert as PostgreSQLInsert
 from sqlalchemy.sql.dml import Update
 
 from app.ingestion.contracts import AuthConfig, FetchResult, RateLimitConfig, RawEvent
 from app.models.ingestion_run import IngestionRun
+from app.models.ingestion_failure import IngestionFailure
 from app.models.source import Source
 from app.models.source_event import SourceEvent
 from app.workers.run_once import run_source_once
@@ -51,6 +54,7 @@ class _FakeStore:
             health_status="unknown",
         )
         self.runs: dict[uuid.UUID, IngestionRun] = {}
+        self.failures: list[IngestionFailure] = []
         self.run_order: list[uuid.UUID] = []
         self.events: dict[tuple[uuid.UUID, str], dict[str, Any]] = {}
         self.scope_associations: set[tuple[uuid.UUID, str, str]] = set()
@@ -69,6 +73,7 @@ class _FakeStore:
             "events": dict(self.events),
             "scope_associations": set(self.scope_associations),
             "runs": dict(self.runs),
+            "failures": list(self.failures),
             "run_order": list(self.run_order),
             "run_fields": {
                 run_id: (
@@ -89,6 +94,7 @@ class _FakeStore:
         self.events = snapshot["events"]
         self.scope_associations = snapshot["scope_associations"]
         self.runs = snapshot["runs"]
+        self.failures = snapshot["failures"]
         self.run_order = snapshot["run_order"]
         for run_id, fields in snapshot["run_fields"].items():
             run = self.runs[run_id]
@@ -169,6 +175,9 @@ class _FakeSession:
         if isinstance(instance, IngestionRun):
             self.store.runs[instance.id] = instance
             self.store.run_order.append(instance.id)
+            return
+        if isinstance(instance, IngestionFailure):
+            self.store.failures.append(instance)
             return
         raise AssertionError(f"Unexpected ORM object: {instance}")
 
@@ -571,6 +580,83 @@ class IngestionRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.source.cursor_state, {})
         self.assertEqual(self.store.events, {})
 
+
+
+    async def test_transient_fetch_error_retries_and_completes_same_run(self):
+        class FlakyConnector(_FakeConnector):
+            def __init__(self):
+                super().__init__({"scope-a": FetchResult([], {"watermark": 2})})
+                self.attempts = 0
+
+            async def fetch_since(self, scope_key, cursor):
+                self.fetch_calls.append(scope_key)
+                self.attempts += 1
+                if self.attempts == 1:
+                    raise httpx.ConnectError(
+                        "temporary network error",
+                        request=httpx.Request("GET", "https://example.com"),
+                    )
+                return self.results[scope_key]
+
+        connector = FlakyConnector()
+        outcome = await self.run_fake(connector)
+
+        self.assertEqual(outcome.status, "COMPLETED")
+        self.assertEqual(connector.attempts, 2)
+        self.assertEqual(self.store.runs[outcome.run_id].retry_count, 1)
+        self.sleep.assert_awaited_once_with(30)
+        self.assertEqual(self.store.source.cursor_state, {"scope-a": {"watermark": 2}})
+
+    async def test_transient_fetch_exhaustion_moves_run_to_dead_letter(self):
+        connector = _FakeConnector(
+            {
+                "scope-a": httpx.ConnectError(
+                    "temporary network error",
+                    request=httpx.Request("GET", "https://example.com"),
+                )
+            },
+            scopes=["scope-a"],
+        )
+
+        outcome = await self.run_fake(connector)
+
+        self.assertEqual(outcome.status, "DEAD_LETTER")
+        self.assertEqual(self.store.runs[outcome.run_id].retry_count, 3)
+        self.assertEqual(
+            [call.args[0] for call in self.sleep.await_args_list],
+            [30, 120, 480],
+        )
+        self.assertEqual(self.store.source.health_status, "degraded")
+
+    async def test_malformed_payload_is_quarantined_without_losing_good_events(self):
+        connector = _FakeConnector(
+            {
+                "scope-a": FetchResult(
+                    [
+                        RawEvent("good", {"id": "good"}),
+                        RawEvent("bad", {"value": object()}),
+                    ],
+                    {"watermark": 3},
+                )
+            },
+            scopes=["scope-a"],
+        )
+
+        outcome = await self.run_fake(connector)
+
+        self.assertEqual(outcome.status, "COMPLETED")
+        self.assertEqual(outcome.inserted_event_count, 1)
+        self.assertEqual(outcome.quarantined_event_count, 1)
+        self.assertIn((self.store.source.id, "good"), self.store.events)
+        self.assertEqual(len(self.store.failures), 1)
+        failure = self.store.failures[0]
+        self.assertEqual(failure.source_native_id, "bad")
+        self.assertEqual(failure.status, "DEAD_LETTER")
+        self.assertIn("not JSON-serializable", failure.error_message)
+        self.assertEqual(
+            self.store.source.cursor_state,
+            {"scope-a": {"watermark": 3}},
+        )
 
 if __name__ == "__main__":
     unittest.main()
