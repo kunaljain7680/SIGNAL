@@ -296,6 +296,18 @@ h1 em { font-style: normal; color: #a594ff; }
 .empty-inline { padding: 20px 6px; color: #707995; text-align: center; font-size: 9px; }
 .skeleton-line { height: 10px; border-radius: 6px; background: linear-gradient(90deg,#1d233b,#282c49,#1d233b); background-size: 200%; animation: shimmer 1.5s infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
+.operations-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 14px; }
+.operations-wide { grid-column: 1 / -1; }
+.operation-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--border); }
+.operation-copy { min-width: 0; flex: 1; }
+.operation-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.operation-title strong { color: #dfe3f2; font: 600 10px "DM Sans",sans-serif; }
+.operation-copy p { color: #7f88a4; font-size: 8px; margin: 5px 0 0; }
+.operation-copy small { display: block; color: #c58d9c; font-size: 8px; line-height: 1.45; margin-top: 6px; overflow-wrap: anywhere; }
+.status-chip { display: inline-flex; padding: 3px 6px; border-radius: 5px; font: 8px "DM Mono",monospace; color: #c0b4ff; background: rgba(146,117,255,.1); border: 1px solid rgba(146,117,255,.2); }
+.status-chip.completed, .status-chip.resolved { color: var(--green); background: rgba(105,216,161,.08); border-color: rgba(105,216,161,.18); }
+.status-chip.failed, .status-chip.dead_letter { color: var(--red); background: rgba(251,141,157,.08); border-color: rgba(251,141,157,.18); }
+.status-chip.retrying, .status-chip.pending { color: var(--amber); background: rgba(244,199,123,.08); border-color: rgba(244,199,123,.18); }
 @media (max-width: 1160px) {
   .sidebar { width: 224px; }
   .main-area { margin-left: 224px; }
@@ -312,7 +324,8 @@ h1 em { font-style: normal; color: #a594ff; }
   .mobile-brand { display: flex; }
   .breadcrumb { display: none; }
   .page-wrap { padding: 26px 18px 18px; }
-  .content-grid, .profile-layout, .activity-content .content-grid { grid-template-columns: 1fr; }
+  .content-grid, .profile-layout, .activity-content .content-grid, .operations-grid { grid-template-columns: 1fr; }
+  .operations-wide { grid-column: auto; }
   .page-heading { align-items: flex-start; flex-direction: column; }
   .heading-actions { padding-bottom: 0; }
 }
