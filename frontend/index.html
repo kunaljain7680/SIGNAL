@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d18">
+  <title>SIGNAL — Technology intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./config.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" data-page="overview" aria-label="SIGNAL home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span class="brand-copy">
+          <strong>SIGNAL</strong>
+          <small>TECHNOLOGY INTELLIGENCE</small>
+        </span>
+      </a>
+
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-page="overview"><span class="nav-icon">◫</span><span>Overview</span><kbd>01</kbd></button>
+        <button class="nav-item" data-page="explore"><span class="nav-icon">⌕</span><span>Explore signals</span><kbd>02</kbd></button>
+        <button class="nav-item" data-page="recommendations"><span class="nav-icon">✳</span><span>My recommendations</span><kbd>03</kbd><span class="nav-count" id="recommendation-count">—</span></button>
+        <button class="nav-item" data-page="profile"><span class="nav-icon">◎</span><span>Career profile</span><kbd>04</kbd></button>
+        <button class="nav-item" data-page="activity"><span class="nav-icon">↗</span><span>Activity & history</span><kbd>05</kbd></button>
+      </nav>
+
+      <div class="sidebar-label secondary-label">OPERATIONS</div>
+      <nav class="nav-list">
+        <button class="nav-item" data-page="review"><span class="nav-icon">⌁</span><span>Candidate review</span><span class="admin-dot"></span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="source-health-card">
+          <div class="health-title"><span class="pulse-dot"></span> SOURCE HEALTH</div>
+          <div class="health-row"><span>Hacker News</span><span class="health-state" id="health-hn">Checking</span></div>
+          <div class="health-row"><span>GitHub</span><span class="health-state" id="health-github">Checking</span></div>
+          <div class="health-row"><span>Jobs feed</span><span class="health-state" id="health-jobs">Checking</span></div>
+          <div class="health-foot" id="health-foot">Reading persisted source state</div>
+        </div>
+        <button class="user-chip" id="account-button">
+          <span class="avatar" id="user-avatar">G</span>
+          <span class="user-chip-copy"><strong id="account-name">Guest session</strong><small id="account-subtitle">Sign in to personalize</small></span>
+          <span class="more-dots">···</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="mobile-brand">
+          <button class="icon-button menu-button" id="menu-button" aria-label="Open menu">☰</button>
+          <span class="brand-mark compact"><span></span><span></span><span></span></span>
+          <strong>SIGNAL</strong>
+        </div>
+        <div class="breadcrumb"><span>Workspace</span><span class="crumb-separator">/</span><strong id="page-breadcrumb">Overview</strong></div>
+        <div class="topbar-actions">
+          <div class="api-status" id="api-status"><span class="pulse-dot"></span><span>Connecting</span></div>
+          <button class="icon-button" id="refresh-button" aria-label="Refresh data" title="Refresh data">↻</button>
+          <button class="top-login-button" id="top-login-button">Sign in <span>↗</span></button>
+        </div>
+      </header>
+
+      <div class="page-wrap">
+        <section class="page active" id="page-overview">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-line"></span> YOUR TECHNOLOGY RADAR <span class="eyebrow-muted" id="today-label">—</span></div>
+              <h1 id="greeting-title">See the signal.<br><em>Skip the noise.</em></h1>
+              <p class="page-subtitle">A grounded view of what is moving across the developer ecosystem — and what deserves your attention.</p>
+            </div>
+            <div class="heading-actions">
+              <button class="button button-secondary" data-page="explore">Explore technologies <span>↗</span></button>
+              <button class="button button-primary" id="personalize-cta">Personalize radar <span>✳</span></button>
+            </div>
+          </div>
+
+          <div class="metric-grid" id="metric-grid">
+            <article class="metric-card metric-primary">
+              <div class="metric-top"><span>STRONGEST SIGNAL</span><span class="metric-icon">↗</span></div>
+              <div class="metric-value" id="metric-strongest">—</div>
+              <div class="metric-bottom"><span id="metric-strongest-score">Waiting for snapshots</span><span class="metric-note">signal_v1</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span>TECHNOLOGIES TRACKED</span><span class="metric-icon">◈</span></div>
+              <div class="metric-value" id="metric-tracked">—</div>
+              <div class="metric-bottom"><span>Curated technology catalogue</span><span class="metric-note">LIVE DATA</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span>YOUR LEARN NOW</span><span class="metric-icon">✳</span></div>
+              <div class="metric-value" id="metric-learn">—</div>
+              <div class="metric-bottom"><span id="metric-learn-note">Sign in for personalized results</span><span class="metric-note">PROFILE</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span>EVIDENCE CONFIDENCE</span><span class="metric-icon">⌁</span></div>
+              <div class="metric-value" id="metric-confidence">—</div>
+              <div class="metric-bottom"><span>Across latest available signals</span><span class="metric-note">0–100%</span></div>
+            </article>
+          </div>
+
+          <div class="content-grid overview-grid">
+            <section class="panel trend-panel">
+              <div class="panel-heading">
+                <div><div class="panel-kicker">SIGNAL LANDSCAPE</div><h2>Where momentum is building</h2><p>Latest persisted multi-source snapshots, ranked by deterministic signal score.</p></div>
+                <button class="text-button" data-page="explore">View all signals <span>→</span></button>
+              </div>
+              <div class="chart-legend"><span><i class="legend-dot purple"></i> Signal strength</span><span><i class="legend-dot cyan"></i> Confidence</span><span class="chart-window">LATEST SNAPSHOT</span></div>
+              <div class="signal-bars" id="signal-bars"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div>
+              <div class="chart-foot"><span id="signal-window">Waiting for saved signal snapshots</span><span>Scores are computed offline, not on page load.</span></div>
+            </section>
+
+            <section class="panel focus-panel">
+              <div class="panel-heading compact-heading">
+                <div><div class="panel-kicker">PERSONAL RADAR</div><h2>Today's focus</h2><p>Recommendations computed for your profile.</p></div>
+                <span class="sparkle-mark">✳</span>
+              </div>
+              <div id="focus-list" class="focus-list">
+                <div class="empty-state compact-empty"><span class="empty-orb">✳</span><strong>Make the radar yours</strong><p>Sign in and add your domains and skills to see LEARN NOW, WATCH and LATER recommendations.</p><button class="button button-primary small" id="focus-signin">Set up profile <span>→</span></button></div>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel activity-panel">
+            <div class="panel-heading">
+              <div><div class="panel-kicker">RECENT MOVEMENT</div><h2>Signals worth a closer look</h2></div>
+              <button class="text-button" data-page="explore">Open explorer <span>→</span></button>
+            </div>
+            <div id="recent-list" class="recent-list"><div class="empty-inline">Loading technology signals…</div></div>
+          </section>
+        </section>
+
+        <section class="page" id="page-explore">
+          <div class="page-heading page-heading-small">
+            <div><div class="eyebrow"><span class="eyebrow-line"></span> EXPLORE THE ECOSYSTEM</div><h1>Technology <em>signals.</em></h1><p class="page-subtitle">Browse the curated catalogue, inspect scores, and open the evidence behind every signal.</p></div>
+          </div>
+          <div class="explore-toolbar">
+            <div class="search-box"><span>⌕</span><input id="technology-search" type="search" placeholder="Search technologies, domains or tags…"></div>
+            <select id="signal-sort" class="select-control"><option value="score">Sort: Signal strength</option><option value="name">Sort: Name</option><option value="confidence">Sort: Confidence</option></select>
+            <select id="domain-filter" class="select-control"><option value="">All domains</option></select>
+          </div>
+          <div class="results-meta"><span id="explore-result-count">Loading catalogue…</span><span>SELECT A TECHNOLOGY TO INSPECT</span></div>
+          <div class="technology-grid" id="technology-grid"><div class="empty-inline">Loading technologies…</div></div>
+        </section>
+
+        <section class="page" id="page-recommendations">
+          <div class="page-heading page-heading-small">
+            <div><div class="eyebrow"><span class="eyebrow-line"></span> PERSONALIZED DIRECTION</div><h1>Your next <em>move.</em></h1><p class="page-subtitle">A relevance-aware shortlist backed by saved signal snapshots, your skills and your career profile.</p></div>
+            <div class="heading-actions"><button class="button button-secondary" data-page="profile">Edit profile <span>↗</span></button></div>
+          </div>
+          <div class="recommendation-tabs" id="recommendation-tabs">
+            <button class="filter-tab active" data-category="">All <span id="tab-all">—</span></button>
+            <button class="filter-tab" data-category="LEARN_NOW">Learn now <span id="tab-learn">—</span></button>
+            <button class="filter-tab" data-category="WATCH">Watch <span id="tab-watch">—</span></button>
+            <button class="filter-tab" data-category="LATER">Later <span id="tab-later">—</span></button>
+            <button class="filter-tab" data-category="HYPE_RISK">Hype risk <span id="tab-hype">—</span></button>
+          </div>
+          <div id="recommendation-list" class="recommendation-list">
+            <div class="auth-empty"><span class="empty-orb">✳</span><h3>Your personalized radar starts with you.</h3><p>Sign in to save your career goal, domains and skills. SIGNAL will compare that profile against persisted technology signals.</p><button class="button button-primary" id="recommendation-signin">Sign in / create account <span>→</span></button></div>
+          </div>
+          <div class="panel history-mini">
+            <div class="panel-heading compact-heading"><div><div class="panel-kicker">WHAT CHANGED</div><h2>Recommendation history</h2></div><button class="text-button" data-page="activity">Full history <span>→</span></button></div>
+            <div id="history-preview" class="history-preview"><div class="empty-inline">Sign in to view your category changes.</div></div>
+          </div>
+        </section>
+
+        <section class="page" id="page-profile">
+          <div class="page-heading page-heading-small">
+            <div><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL RELEVANCE ENGINE</div><h1>Build your <em>profile.</em></h1><p class="page-subtitle">Your profile changes the relevance ranking, not the underlying technology signal.</p></div>
+          </div>
+          <div id="profile-auth-gate" class="auth-empty"><span class="empty-orb">◎</span><h3>Sign in to configure your career profile.</h3><p>Profiles and skills are persisted per user and used by the deterministic relevance engine.</p><button class="button button-primary" id="profile-signin">Sign in / create account <span>→</span></button></div>
+          <div id="profile-content" class="profile-layout hidden">
+            <section class="panel profile-form-panel">
+              <div class="panel-heading"><div><div class="panel-kicker">CAREER CONTEXT</div><h2>Your direction</h2><p>Choose where you want your technical growth to go.</p></div></div>
+              <form id="profile-form" class="form-grid">
+                <label class="field full"><span>CAREER GOAL</span><textarea id="career-goal" rows="3" maxlength="1000" placeholder="e.g. Become a strong backend engineer working on distributed systems and AI platforms."></textarea></label>
+                <label class="field"><span>EXPERIENCE LEVEL</span><select id="experience-level"><option value="junior">Junior</option><option value="mid">Mid-level</option><option value="senior">Senior</option></select></label>
+                <label class="field"><span>TARGET DOMAINS</span><input id="target-domains" type="text" placeholder="backend, AI, platform"></label>
+                <label class="field full"><span>INTERESTS</span><input id="interests" type="text" placeholder="API design, databases, LLM infrastructure"></label>
+                <div class="form-footer full"><span id="profile-save-status" class="muted-text">Changes affect future recommendation runs.</span><button class="button button-primary" type="submit">Save profile <span>→</span></button></div>
+              </form>
+            </section>
+            <section class="panel skills-panel">
+              <div class="panel-heading"><div><div class="panel-kicker">SKILL ADJACENCY GRAPH</div><h2>Your skills</h2><p>Current and learning skills influence technology adjacency.</p></div></div>
+              <div class="add-skill-row"><select id="skill-technology-select"><option value="">Choose a technology…</option></select><select id="skill-status-select"><option value="current">Current skill</option><option value="pending">Learning</option></select><button class="button button-primary small" id="add-skill-button">Add <span>+</span></button></div>
+              <div id="skills-list" class="skills-list"><div class="empty-inline">No skills saved yet.</div></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="page" id="page-activity">
+          <div class="page-heading page-heading-small"><div><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL FEEDBACK LOOP</div><h1>Every action <em>counts.</em></h1><p class="page-subtitle">Your saved actions and ratings are processed in a separate batch and influence future relevance—not live scores.</p></div></div>
+          <div id="activity-auth-gate" class="auth-empty"><span class="empty-orb">↗</span><h3>Sign in to see your activity.</h3><p>Recommendation category changes and your feedback history are kept with your account.</p><button class="button button-primary" id="activity-signin">Sign in <span>→</span></button></div>
+          <div id="activity-content" class="activity-content hidden">
+            <div class="content-grid">
+              <section class="panel"><div class="panel-heading"><div><div class="panel-kicker">CATEGORY CHANGES</div><h2>Recommendation history</h2></div></div><div id="full-history" class="timeline-list"></div></section>
+              <section class="panel feedback-guide"><div class="panel-heading"><div><div class="panel-kicker">FEEDBACK LOOP</div><h2>How your actions matter</h2></div></div><div class="feedback-rule"><span class="rule-symbol negative">−</span><div><strong>Ignore a technology</strong><p>Small negative affinity shift; related technologies receive a smaller adjustment.</p></div></div><div class="feedback-rule"><span class="rule-symbol positive">+</span><div><strong>Mark learning / complete</strong><p>Updates your skill state and raises the matching domain affinity.</p></div></div><div class="feedback-rule"><span class="rule-symbol rating">★</span><div><strong>Rate a recommendation</strong><p>Explicit ratings have the strongest influence on the next affinity batch.</p></div></div><div class="feedback-rule"><span class="rule-symbol neutral">○</span><div><strong>View / open evidence</strong><p>Recorded for analytics, but neutral for domain affinity.</p></div></div></section>
+            </div>
+          </div>
+        </section>
+
+        <section class="page" id="page-review">
+          <div class="page-heading page-heading-small"><div><div class="eyebrow"><span class="eyebrow-line"></span> TAXONOMY GOVERNANCE</div><h1>Candidate <em>review.</em></h1><p class="page-subtitle">LLM suggestions never enter the canonical catalogue without a human decision.</p></div></div>
+          <section class="panel admin-panel">
+            <div class="admin-key-row"><label class="field"><span>ADMIN TOKEN</span><input type="password" id="admin-token" placeholder="Enter SIGNAL_ADMIN_TOKEN"></label><button class="button button-primary" id="load-candidates">Load queue <span>→</span></button></div>
+            <div id="candidate-list"><div class="empty-inline">Enter the admin token to view pending candidate suggestions.</div></div>
+          </section>
+        </section>
+
+        <footer class="app-footer"><span><span class="footer-mark">●</span> SIGNAL <span class="footer-tagline">Focus on what matters. Leave the noise.</span></span><span id="footer-build">PERSISTED STATE · DETERMINISTIC SCORING</span></footer>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="auth-modal panel">
+      <button class="modal-close" data-close-modal aria-label="Close">×</button>
+      <div class="modal-brand"><span class="brand-mark"><span></span><span></span><span></span></span><strong>SIGNAL</strong></div>
+      <div class="panel-kicker">PERSONAL TECHNOLOGY INTELLIGENCE</div>
+      <h2 id="auth-title">Make the signal <em>personal.</em></h2>
+      <p class="modal-copy">Create an account to save your career profile, skill graph and recommendations.</p>
+      <div class="auth-switch"><button class="active" data-auth-mode="login">Sign in</button><button data-auth-mode="register">Create account</button></div>
+      <form id="auth-form" class="form-grid">
+        <label class="field full"><span>EMAIL</span><input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+        <label class="field full"><span>PASSWORD</span><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters"></label>
+        <p class="auth-password-hint full" id="auth-password-hint">Use your account password to continue.</p>
+        <div class="full"><button class="button button-primary button-wide" type="submit" id="auth-submit">Sign in <span>→</span></button></div>
+        <div class="form-message full" id="auth-message"></div>
+      </form>
+      <div class="modal-footnote">Passwords are Argon2-hashed. Access tokens expire automatically.</div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="technology-modal" role="dialog" aria-modal="true" aria-labelledby="technology-modal-title">
+    <div class="technology-modal panel">
+      <button class="modal-close" data-close-modal aria-label="Close">×</button>
+      <div id="technology-detail"><div class="empty-inline">Loading evidence…</div></div>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+</body>
+</html>
