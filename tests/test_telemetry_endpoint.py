@@ -23,7 +23,12 @@ class TestTelemetryEndpoint(unittest.TestCase):
     def setUp(self):
         self.user = SimpleNamespace(id=uuid.uuid4(), email="demo@example.com")
         self.technology_id = uuid.uuid4()
-        self.mock_db = AsyncMock()
+        self.mock_db = MagicMock()
+        self.mock_db.scalar = AsyncMock()
+        self.mock_db.execute = AsyncMock()
+        self.mock_db.commit = AsyncMock()
+        self.mock_db.refresh = AsyncMock()
+        self.mock_db.add = MagicMock()
 
         async def override_db():
             yield self.mock_db
@@ -54,6 +59,7 @@ class TestTelemetryEndpoint(unittest.TestCase):
             event.occurred_at = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 
         self.mock_db.refresh.side_effect = refresh
+        self.mock_db.scalar.return_value = technology
 
         response = self.client.post(
             "/me/telemetry",
@@ -63,7 +69,7 @@ class TestTelemetryEndpoint(unittest.TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["event_type"], "completed_learning")
         self.assertEqual(len(added_events), 1)
         self.assertEqual(added_events[0].event_type, "completed_learning")
