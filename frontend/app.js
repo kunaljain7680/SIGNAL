@@ -27,6 +27,16 @@
   const initials = (value) => String(value || "S").trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   const titleCase = (value) => String(value || "").toLowerCase().replace(/(^|[_\s-])([a-z])/g, (_, sep, letter) => " " + letter.toUpperCase()).trim();
   const scoreOf = (technologyId) => state.signals.get(technologyId) || null;
+  const safeExternalUrl = (value) => {
+    try {
+      const parsed = new URL(String(value || ""));
+      return parsed.protocol === "http:" || parsed.protocol === "https:"
+        ? parsed.href
+        : "";
+    } catch {
+      return "";
+    }
+  };
   const formatDate = (value) => value ? new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", year: "numeric"}).format(new Date(value)) : "—";
   const formatShortDate = (value) => value ? new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric"}).format(new Date(value)) : "—";
   const formatNumber = (value, digits = 0) => Number.isFinite(Number(value)) ? Number(value).toFixed(digits) : "—";
@@ -582,7 +592,7 @@
       '<div class="evidence-list">' + (evidence.length ? evidence.map(item =>
         '<article class="evidence-item"><p>' + escapeHtml(item.summary_text) + '</p><div class="evidence-meta"><span>' +
         escapeHtml(item.source_name + " · " + item.source_type + " · " + formatDate(item.occurred_at)) +
-        '</span>' + (item.source_url ? '<a href="' + escapeHtml(item.source_url) + '" target="_blank" rel="noopener">Open source ↗</a>' : "<span>Source link unavailable</span>") +
+        '</span>' + (safeExternalUrl(item.source_url) ? '<a href="' + escapeHtml(safeExternalUrl(item.source_url)) + '" target="_blank" rel="noopener noreferrer">Open source ↗</a>' : "<span>Source link unavailable</span>") +
         "</div></article>"
       ).join("") : '<div class="empty-inline">' + (evidenceResult.status === "rejected" ? "Evidence unavailable." : "No normalized evidence is stored for this technology yet.") + "</div>") +
       "</div>" +
