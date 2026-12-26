@@ -521,6 +521,7 @@ async def run_source_once(
     sleep_factory: Callable[[float], Awaitable[None]] = asyncio.sleep,
     connector: SourceConnector | None = None,
     source_identity: tuple[str, str] | None = None,
+    recovery_attempt: bool = False,
 ) -> RunOutcome:
     """Run one connector once; successful scopes commit independently."""
     resolved_connector = connector or get_connector(connector_name)
@@ -534,13 +535,19 @@ async def run_source_once(
 
     started_at = _parse_aware_datetime(now_factory(), "Runner clock")
     context = await _load_source_context(resolved_identity, session_factory)
-    guard_message = _minimum_interval_block(
-        connector_name=connector_name,
-        interval_seconds=resolved_connector.rate_limit.min_run_interval_s,
-        cursor_state=context.cursor_state,
-        last_run_at=context.last_run_at,
-        now=started_at,
-    )
+    # Admin recovery may bypass the normal schedule for HN/GitHub after a
+    # failed/dead-letter run. Remotive deliberately keeps its six-hour
+    # last-successful-fetch guard even for admin recovery.
+    if recovery_attempt and connector_name != REMOTIVE_CONNECTOR_NAME:
+        guard_message = None
+    else:
+        guard_message = _minimum_interval_block(
+            connector_name=connector_name,
+            interval_seconds=resolved_connector.rate_limit.min_run_interval_s,
+            cursor_state=context.cursor_state,
+            last_run_at=context.last_run_at,
+            now=started_at,
+        )
     if guard_message is not None:
         logger.info("Skipping %s run: %s", connector_name, guard_message)
         return RunOutcome(
