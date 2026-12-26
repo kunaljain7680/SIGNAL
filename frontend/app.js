@@ -336,6 +336,7 @@
       '<button class="action-button primary" data-open-tech="' + escapeHtml(item.technology_id) + '">View evidence</button>' +
       '<button class="action-button" data-feedback="' + escapeHtml(item.technology_id) + '">Rate</button>' +
       '<button class="action-button" data-telemetry="marked_learning" data-tech="' + escapeHtml(item.technology_id) + '">Mark learning</button>' +
+      '<button class="action-button" data-telemetry="completed_learning" data-tech="' + escapeHtml(item.technology_id) + '">Complete learning</button>' +
       '<button class="action-button" data-telemetry="ignored" data-tech="' + escapeHtml(item.technology_id) + '">Ignore</button>' +
       "</div></article>"
     ).join("") : '<div class="empty-inline">No recommendations in this category. Run the recommendation worker after the latest signal calculation.</div>';
@@ -560,6 +561,7 @@
       '<div class="detail-stat"><small>SNAPSHOT</small><strong>' + escapeHtml(formatShortDate(signal?.window_end)) + "</strong></div></div>" +
       '<div class="detail-actions">' +
       '<button class="action-button primary" data-detail-action="marked_learning" data-tech="' + escapeHtml(technologyId) + '">Mark learning</button>' +
+      '<button class="action-button" data-detail-action="completed_learning" data-tech="' + escapeHtml(technologyId) + '">Complete learning</button>' +
       '<button class="action-button" data-detail-action="saved" data-tech="' + escapeHtml(technologyId) + '">Save</button>' +
       '<button class="action-button" data-detail-action="ignored" data-tech="' + escapeHtml(technologyId) + '">Ignore</button>' +
       '<button class="action-button" data-detail-action="opened_evidence" data-tech="' + escapeHtml(technologyId) + '">Evidence opened</button>' +
