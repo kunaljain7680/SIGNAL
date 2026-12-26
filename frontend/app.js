@@ -45,6 +45,16 @@
   };
   const formatDate = (value) => value ? new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", year: "numeric"}).format(new Date(value)) : "—";
   const formatShortDate = (value) => value ? new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric"}).format(new Date(value)) : "—";
+  const formatRelativeAge = (value) => {
+    if (!value) return "never";
+    const elapsed = Math.max(0, Date.now() - new Date(value).getTime());
+    const minutes = Math.floor(elapsed / 60000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return minutes + "m ago";
+    const hours = Math.floor(minutes / 60);
+    if (hours < 48) return hours + "h ago";
+    return Math.floor(hours / 24) + "d ago";
+  };
   const formatNumber = (value, digits = 0) => Number.isFinite(Number(value)) ? Number(value).toFixed(digits) : "—";
   const showToast = (message, type = "") => {
     const region = $("#toast-region");
@@ -86,18 +96,40 @@
       const node = $("#" + id);
       if (!source) {
         node.textContent = "Not configured";
+        node.title = "This source is not configured.";
         node.className = "health-state";
       } else {
         const value = source.is_active ? source.health_status : "inactive";
-        node.textContent = titleCase(value);
+        const lastSuccess = formatRelativeAge(source.last_successful_run_at);
+        node.textContent = source.is_active
+          ? titleCase(value) + " · " + (source.last_successful_run_at ? lastSuccess : "no success")
+          : "Inactive";
+        node.title = [
+          "Last attempt: " + (source.last_run_at ? formatDate(source.last_run_at) : "never"),
+          "Last successful run: " + (source.last_successful_run_at ? formatDate(source.last_successful_run_at) : "never"),
+          "Next scheduled check: " + (source.next_run_at ? formatDate(source.next_run_at) : "not scheduled")
+        ].join("\n");
         node.className = "health-state " + (value === "healthy" ? "healthy" : value === "down" ? "down" : "");
       }
     }
     const active = rows.filter(row => row.is_active);
     const healthy = active.filter(row => row.health_status === "healthy").length;
-    $("#health-foot").textContent = active.length
+    const latestSuccess = active
+      .map(row => row.last_successful_run_at)
+      .filter(Boolean)
+      .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
+    const nextRun = active
+      .map(row => row.next_run_at)
+      .filter(value => value && new Date(value).getTime() > Date.now())
+      .sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0];
+    const summary = active.length
       ? healthy + " of " + active.length + " active sources healthy"
       : "No active sources configured";
+    const freshness = latestSuccess ? " · success " + formatRelativeAge(latestSuccess) : " · no successful ingestion yet";
+    const schedule = nextRun
+      ? " · next check " + new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit"}).format(new Date(nextRun))
+      : "";
+    $("#health-foot").textContent = summary + freshness + schedule;
   }
 
   async function loadHealth() {

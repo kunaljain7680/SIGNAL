@@ -44,7 +44,7 @@
           <div class="health-row"><span>Hacker News</span><span class="health-state" id="health-hn">Checking</span></div>
           <div class="health-row"><span>GitHub</span><span class="health-state" id="health-github">Checking</span></div>
           <div class="health-row"><span>Jobs feed</span><span class="health-state" id="health-jobs">Checking</span></div>
-          <div class="health-foot" id="health-foot">Reading persisted source state</div>
+          <div class="health-foot" id="health-foot">Latest successful collection and next scheduled check</div>
         </div>
         <button class="user-chip" id="account-button">
           <span class="avatar" id="user-avatar">G</span>
@@ -116,7 +116,7 @@
               </div>
               <div class="chart-legend"><span><i class="legend-dot purple"></i> Signal strength</span><span><i class="legend-dot cyan"></i> Confidence</span><span class="chart-window">LATEST SNAPSHOT</span></div>
               <div class="signal-bars" id="signal-bars"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div>
-              <div class="chart-foot"><span id="signal-window">Waiting for saved signal snapshots</span><span>Scores are computed offline, not on page load.</span></div>
+              <div class="chart-foot"><span id="signal-window">Waiting for saved signal snapshots</span><span>↻ reloads saved data. New evidence is collected by the ingestion schedule.</span></div>
             </section>
 
             <section class="panel focus-panel">

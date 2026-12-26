@@ -9,3 +9,5 @@ class SourceHealthResponse(BaseModel):
     is_active: bool
     health_status: str
     last_run_at: datetime | None
+    last_successful_run_at: datetime | None = None
+    next_run_at: datetime | None = None

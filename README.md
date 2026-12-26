@@ -117,6 +117,8 @@ API health: http://127.0.0.1:8000/health
 
 Interactive API docs: http://127.0.0.1:8000/docs
 
+The dashboard reload button only fetches persisted API data; it does not start ingestion. To collect source data and recompute signals locally, run `python scripts/run_signal_pipeline.py --ingest --batch-size 200` from the backend directory. The source-health panel displays the last successful ingestion and the next configured source check.
+
 ### 4. Start the dashboard
 
 In another terminal:
