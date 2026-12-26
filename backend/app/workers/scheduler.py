@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable
 
 from sqlalchemy import select
@@ -212,9 +212,7 @@ async def reap_stale_ingestion_runs(
 ) -> int:
     """Mark abandoned in-progress runs failed so they cannot remain stuck forever."""
     current_time = _as_utc(now or _utcnow(), "Stale-run reaper clock")
-    cutoff = current_time - __import__("datetime").timedelta(
-        minutes=STALE_INGESTION_RUN_MINUTES
-    )
+    cutoff = current_time - timedelta(minutes=STALE_INGESTION_RUN_MINUTES)
     async with session_factory() as session:
         async with session.begin():
             stale_runs = list(
