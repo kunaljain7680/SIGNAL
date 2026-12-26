@@ -28,7 +28,7 @@ One line per approved implementation decision; the locked architecture remains s
 - Missing native IDs: skip, count, log and mention events without derivable native IDs in error_message; do not add a quarantine table.
 - Source health: zero consecutive FAILED runs = healthy, one = degraded, two or more = down; update health and last_run_at after an attempted run.
 - Scheduler due rule: a source is due when never run or when now - sources.last_run_at >= config.schedule_interval_s; failures wait a full interval rather than being retried every scheduler tick.
-- Scheduler isolation: the local asyncio scheduler wakes about every 60 seconds, processes sources sequentially, and continues after an unexpected run exception after recording FAILED.
+- Scheduler isolation (Phase 2 baseline): the local asyncio scheduler wakes about every 60 seconds and continues after an unexpected source-run exception after recording FAILED. Phase 6 supersedes the initial sequential source loop with bounded fan-out (maximum three independent sources); each connector still processes its own scopes sequentially to preserve rate limits and cursor transaction order.
 - Phase 7 boundary: do not implement retries/backoff, RETRYING, next-retry timestamps, DEAD_LETTER/DLQ recovery, ingestion_failures, stuck-run reaping or broader failure classification in Phase 2.
 - Scheduling deployment: use the local scheduler loop in development; add the GitHub Actions run_once workflow only in Phase 10, with no Render Cron Jobs or HTTP trigger endpoints.
 - Hosting: use Supabase Free PostgreSQL, Render Free FastAPI web service and Render Free static site; do not use Render Postgres, Render Cron Jobs or paid infrastructure.
