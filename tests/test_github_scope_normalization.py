@@ -104,9 +104,10 @@ class TestGitHubEventNormalization(unittest.TestCase):
                 "html_url": "https://github.com/python/cpython",
             },
         )
-        normalized = normalize_github_event(event, self.technology_id)
+        normalized = normalize_github_event(event, self.technology_id, "Python")
         self.assertIsNotNone(normalized)
-        self.assertEqual(normalized.technology_id, self.technology_id)
+        self.assertEqual(normalized.resolved_technology_id, self.technology_id)
+        self.assertEqual(normalized.technology_mention_text, "Python")
         self.assertEqual(normalized.event_type, "repository_snapshot")
         self.assertIn("python/cpython", normalized.summary_text)
         self.assertIn("100 stars", normalized.summary_text)
@@ -183,7 +184,7 @@ class TestGitHubScopedNormalization(unittest.IsolatedAsyncioTestCase):
         )
 
         technology_result = MagicMock()
-        technology_result.all.return_value = [(technology_id, "fastapi")]
+        technology_result.all.return_value = [(technology_id, "fastapi", "FastAPI")]
         selection_result = MagicMock()
         selection_result.all.return_value = [
             (source_event, "repo:fastapi/fastapi"),
@@ -230,11 +231,12 @@ class TestGitHubScopedNormalization(unittest.IsolatedAsyncioTestCase):
         self.assertIn(source_event.id, compiled.params.values())
         self.assertIn(technology_id, compiled.params.values())
         self.assertIn("release_announcement", compiled.params.values())
+        self.assertIn("FastAPI", compiled.params.values())
 
     async def test_no_pending_scoped_github_events_does_not_commit(self):
         mock_db = AsyncMock()
         technology_result = MagicMock()
-        technology_result.all.return_value = [(uuid.uuid4(), "python")]
+        technology_result.all.return_value = [(uuid.uuid4(), "python", "Python")]
         selection_result = MagicMock()
         selection_result.all.return_value = []
         mock_db.execute.side_effect = [technology_result, selection_result]
@@ -268,7 +270,7 @@ class TestGitHubScopedNormalization(unittest.IsolatedAsyncioTestCase):
             for index in range(3)
         ]
         technology_result = MagicMock()
-        technology_result.all.return_value = [(technology_id, "python")]
+        technology_result.all.return_value = [(technology_id, "python", "Python")]
         selection_result = MagicMock()
         selection_result.all.return_value = [
             (event, "repo:python/cpython") for event in events
