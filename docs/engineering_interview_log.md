@@ -113,7 +113,7 @@ This is a running record of engineering issues encountered while implementing SI
 ## Phase 9 — Feedback loop
 
 - **Telemetry:** User actions are append-only. Explicit ratings are stored as feedback rows linked to their telemetry event and recommendation.
-- **Skill state:** Marking learning sets a skill to pending; completing learning sets it to mastered. The recommendation engine excludes mastered skills from new-learning suggestions.
+- **Skill state:** Marking learning sets a skill to pending; completing learning sets it to current. In the existing user-skill model, current represents an already-mastered skill and is excluded from new-learning recommendations.
 - **Affinity:** A separate batch processes each telemetry event once, applies bounded per-domain deltas, applies a smaller penalty to related domains on ignore, clamps affinity to [-0.30, +0.30], and records the processed watermark.
 - **Neutral actions:** Views and evidence opens are recorded but do not change affinity.
 - **Timing:** Clicks never recompute recommendations live; affinity informs the next recommendation job.
