@@ -76,3 +76,62 @@ This is a running record of engineering issues encountered while implementing SI
 - **Rejected shortcut:** Do not infer technology from arbitrary GitHub payload text or create multiple normalized rows for a raw event. The approved discovery scope is the attribution evidence.
 - **Verification status:** Service, CLI script and focused tests are committed on implementation/full-architecture. GitHub Actions run 51954333531 completed successfully on commit ab166f2 with 143 tests passing, including the new S4 tests. This verifies the unit-test suite, not a live database normalization run.
 - **Interview explanation:** The ingestion runner records where an event was discovered; normalization later interprets that provenance. Keeping those responsibilities separate makes reprocessing deterministic and prevents a raw GitHub event from being silently reclassified by different payload heuristics.
+
+## Phase 4 — Deterministic multi-source signal engine
+
+- **Design:** Keep HN v0 snapshots unchanged and add a separately versioned multi-source signal formula. The trend engine consumes normalized/corroborated evidence and structured GitHub repository observations; it persists raw features, component scores, confidence, hype-risk and formula/configuration versions.
+- **Read-path boundary:** The API reads the latest saved snapshot. It does not run aggregations or recalculate a score in a dashboard request.
+- **Interview explanation:** A signal is reproducible from persisted inputs and a versioned scoring configuration; the LLM is not a scoring authority.
+
+## Phase 5 — Personal relevance and recommendation history
+
+- **Persistence:** User accounts, career profiles, user skills, recommendation rows and category-change history are stored in PostgreSQL. Passwords are Argon2-hashed and the API uses signed, expiring bearer tokens.
+- **Separation:** Signal strength is technology-wide. Relevance is user-specific and is applied only after reading the saved signal snapshot.
+- **Decision:** A recommendation job publishes LEARN NOW / WATCH / LATER / HYPE RISK categories and writes history only when a category changes.
+
+## Phase 6 — Bounded asynchronous fan-out
+
+- **Ingestion:** Independent sources execute under a small concurrency bound; each source still processes its own scopes sequentially to preserve provider rate limits and cursor transactions.
+- **Recommendations:** Independent per-user recommendation jobs run concurrently under a separate bound. One user's failure is recorded without preventing another user's job.
+- **Trade-off:** Use bounded asyncio concurrency instead of introducing a broker or distributed worker fleet for a three-source, portfolio-scale system.
+
+## Phase 7 — Checkpointing, retries, DLQ and recovery
+
+- **Schema correction:** The original ingestion-run status constraint did not permit FAILED even though the Phase 2 runner used it. The migration now includes FAILED and a persisted next_retry_at.
+- **Retries:** Transient provider/network failures use 30s, 2m and 8m backoff on the same run. GitHub quota-floor and authentication stops are not retried.
+- **Malformed events:** Individual invalid payloads are written to ingestion_failures while valid events from the scope and its cursor can still commit.
+- **Crash recovery:** The scheduler reaps abandoned PENDING/FETCHING/RETRYING source runs after a bounded stale window. Recommendation jobs use a user/date idempotency key and the worker scans due/stale jobs for resumption.
+- **Operations:** Protected admin routes inspect ingestion runs, failures and recommendation jobs and expose recovery/resolve actions.
+- **Interview explanation:** A provider failure, malformed row and worker crash have different recovery paths; the original source payload and committed scope cursor make those paths auditable.
+
+## Phase 8 — AI enrichment
+
+- **Boundary:** The explanation client receives persisted recommendation facts and a small set of evidence-cluster summaries. Its strict response schema contains prose fields only; it cannot return a score or category.
+- **Provider behavior:** Gemini is primary and Groq is fallback. Provider attempts, model names, token counts, latency and outcomes are associated with the recommendation job and recommendation.
+- **Failure isolation:** Missing keys or provider failures leave deterministic template reasoning in place and do not invalidate the saved numeric recommendation.
+
+## Phase 9 — Feedback loop
+
+- **Telemetry:** User actions are append-only. Explicit ratings are stored as feedback rows linked to their telemetry event and recommendation.
+- **Skill state:** Marking learning sets a skill to pending; completing learning sets it to mastered. The recommendation engine excludes mastered skills from new-learning suggestions.
+- **Affinity:** A separate batch processes each telemetry event once, applies bounded per-domain deltas, applies a smaller penalty to related domains on ignore, clamps affinity to [-0.30, +0.30], and records the processed watermark.
+- **Neutral actions:** Views and evidence opens are recorded but do not change affinity.
+- **Timing:** Clicks never recompute recommendations live; affinity informs the next recommendation job.
+
+## Phase 10 — Interview-facing UI and deployment
+
+- **Frontend:** The static dashboard reads the real API and includes overview, technology explorer, signal/evidence detail, recommendation categories, profile/skills, feedback history and protected candidate review. Missing snapshots remain visibly unavailable instead of displaying fabricated sample scores.
+- **Hosting:** render.yaml defines a free Python API service and static dashboard. Supabase Free PostgreSQL is the planned external database; the static build injects the deployed API origin.
+- **Automation:** The branch includes six-hour source ingestion and nightly analysis workflows plus a manual migration workflow. GitHub cron schedules execute only from the default branch; do not merge this branch to main automatically.
+- **Owner-provided deployment inputs:** Supabase database URL, GitHub PAT if authenticated GitHub ingestion is desired, optional Gemini/Groq keys, exact static-site CORS origin and GitHub Actions database/source secrets.
+- **Verification boundary:** CI/unit tests do not prove a live Supabase connection, live provider authentication or a public hosted demo. Those must be checked after the owner configures the deployment secrets.
+
+## Current remaining verification
+
+- Confirm the latest GitHub Actions run after the Phase 8–10/frontend and alias/relationship seed changes.
+- Run the full migration chain against a fresh PostgreSQL 16 + pgvector database and verify alembic current equals head.
+- Verify a real HN run, an authenticated GitHub run and a Remotive run with the configured free/provider credentials; run each twice to verify idempotency.
+- Create a demo user, save a profile and skills, compute snapshots, generate recommendations, submit feedback, recompute affinity and confirm the next recommendation job reads that affinity.
+- Deploy the Render/Supabase blueprint, set exact CORS/API origins and verify the live interviewer walkthrough.
+
+These deployment and live-provider checks are not claimed complete merely because a unit-test workflow passes.
