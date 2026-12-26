@@ -54,6 +54,75 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def requeue_recommendation_job_after_profile_change(
+    job: RecommendationJob,
+    *,
+    now: datetime,
+) -> bool:
+    """Reset today's job after profile/skill inputs change, unless it is active."""
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("Recommendation requeue clock must be timezone-aware.")
+    current_time = now.astimezone(timezone.utc)
+    started_at = job.started_at
+    if started_at is not None:
+        if started_at.tzinfo is None or started_at.utcoffset() is None:
+            started_at = started_at.replace(tzinfo=timezone.utc)
+        else:
+            started_at = started_at.astimezone(timezone.utc)
+    if (
+        job.status == "RUNNING"
+        and started_at is not None
+        and started_at > current_time - timedelta(minutes=STALE_RUNNING_JOB_MINUTES)
+    ):
+        return False
+    job.status = "PENDING"
+    job.current_step = "INIT"
+    job.retry_count = 0
+    job.next_retry_at = None
+    job.reasoning_payload = {}
+    job.error_message = None
+    job.started_at = None
+    job.completed_at = None
+    job.updated_at = current_time
+    return True
+
+
+async def enqueue_recommendation_job(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> tuple[date, bool]:
+    """Persist/requeue today's recommendation work in the caller's transaction."""
+    current_time = now or _utcnow()
+    if current_time.tzinfo is None or current_time.utcoffset() is None:
+        raise ValueError("Recommendation enqueue clock must be timezone-aware.")
+    current_time = current_time.astimezone(timezone.utc)
+    run_date = current_time.date()
+    idempotency_key = recommendation_job_idempotency_key(user_id, run_date)
+    statement = insert(RecommendationJob).values(
+        user_id=user_id,
+        recommendation_date=run_date,
+        idempotency_key=idempotency_key,
+        status="PENDING",
+        current_step="INIT",
+        created_at=current_time,
+        updated_at=current_time,
+    ).on_conflict_do_nothing(index_elements=["idempotency_key"])
+    await db.execute(statement)
+    job = await db.scalar(
+        select(RecommendationJob)
+        .where(RecommendationJob.idempotency_key == idempotency_key)
+        .with_for_update()
+    )
+    if job is None:
+        raise LookupError("Recommendation job could not be enqueued or loaded.")
+    return run_date, requeue_recommendation_job_after_profile_change(
+        job,
+        now=current_time,
+    )
+
+
 def _is_transient_job_error(error: Exception) -> bool:
     current: BaseException | None = error
     visited: set[int] = set()

@@ -9,6 +9,7 @@
     technologies: [],
     signals: new Map(),
     recommendations: [],
+    recommendationJob: null,
     history: [],
     skills: [],
     profile: null,
@@ -145,16 +146,18 @@
       return;
     }
     try {
-      const [profile, skills, recommendations, history] = await Promise.all([
+      const [profile, skills, recommendations, history, recommendationJob] = await Promise.all([
         api("/me/profile"),
         api("/me/skills"),
         api("/recommendations/?limit=100"),
-        api("/recommendations/history?limit=50")
+        api("/recommendations/history?limit=50"),
+        api("/recommendations/jobs/latest")
       ]);
       state.profile = profile;
       state.skills = skills || [];
       state.recommendations = recommendations || [];
       state.history = history || [];
+      state.recommendationJob = recommendationJob || null;
       updateAccount();
     } catch (error) {
       if (error.status === 401) {
@@ -413,7 +416,27 @@
       const id = ["tab-all", "tab-learn", "tab-watch", "tab-later", "tab-hype"][index];
       $("#" + id).textContent = count;
     });
-    $$(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
+    $(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
+    const job = state.recommendationJob;
+    const statusNode = $("#recommendation-status");
+    if (statusNode) {
+      if (!state.token) {
+        statusNode.textContent = "";
+        statusNode.classList.add("hidden");
+      } else if (job && ["PENDING", "RUNNING", "RETRYING"].includes(job.status)) {
+        statusNode.textContent = "Updating your recommendations · " + titleCase(job.current_step || job.status) + "…";
+        statusNode.classList.remove("hidden");
+      } else if (job && ["FAILED", "DEAD_LETTER"].includes(job.status)) {
+        statusNode.textContent = "The latest refresh did not complete. Your previously saved recommendations remain available.";
+        statusNode.classList.remove("hidden");
+      } else if (job?.status === "COMPLETED" && state.recommendations.length) {
+        statusNode.textContent = "Last updated " + formatDate(job.completed_at || job.updated_at);
+        statusNode.classList.remove("hidden");
+      } else {
+        statusNode.textContent = "";
+        statusNode.classList.add("hidden");
+      }
+    }
     if (!state.token) {
       $("#recommendation-list").innerHTML = '<div class="auth-empty"><span class="empty-orb">✳</span><h3>Your personalized radar starts with you.</h3><p>Sign in to save your career goal, domains and skills.</p><button class="button button-primary" id="recommendation-signin">Sign in / create account <span>→</span></button></div>';
       return;
@@ -542,6 +565,35 @@
     }
   }
 
+  async function watchRecommendationJob() {
+    if (!state.token) return;
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      await new Promise(resolve => window.setTimeout(resolve, 750));
+      try {
+        const [job, recommendations, history] = await Promise.all([
+          api("/recommendations/jobs/latest"),
+          api("/recommendations/?limit=100"),
+          api("/recommendations/history?limit=50")
+        ]);
+        state.recommendationJob = job || null;
+        state.recommendations = recommendations || [];
+        state.history = history || [];
+        renderRecommendations();
+        renderOverview();
+        if (!job || ["COMPLETED", "FAILED", "DEAD_LETTER"].includes(job.status)) {
+          if (job?.status === "COMPLETED") showToast("Your recommendations are up to date.");
+          if (job && ["FAILED", "DEAD_LETTER"].includes(job.status)) {
+            showToast("Recommendation refresh failed. Your previous results are still available.", "error");
+          }
+          return;
+        }
+      } catch (error) {
+        showToast(error.message || "Unable to check recommendation status.", "error");
+        return;
+      }
+    }
+  }
+
   async function saveProfile(event) {
     event.preventDefault();
     const payload = {
@@ -552,8 +604,11 @@
     };
     try {
       state.profile = await api("/me/profile", {method: "PATCH", body: JSON.stringify(payload)});
-      $("#profile-save-status").textContent = "Saved " + new Date().toLocaleTimeString();
-      showToast("Career profile saved.");
+      $("#profile-save-status").textContent = "Saved. Updating recommendations…";
+      await loadPersonalData();
+      renderAll();
+      showToast("Profile saved. SIGNAL is updating your recommendations.");
+      void watchRecommendationJob();
     } catch (error) {
       showToast(error.message, "error");
     }
@@ -567,9 +622,11 @@
         technology_id: technologyId,
         status: $("#skill-status-select").value
       })});
-      state.skills = await api("/me/skills");
+      await loadPersonalData();
       renderSkills();
-      showToast("Skill saved to your profile.");
+      renderRecommendations();
+      showToast("Skill saved. SIGNAL is updating your recommendations.");
+      void watchRecommendationJob();
     } catch (error) {
       showToast(error.message, "error");
     }
@@ -581,9 +638,11 @@
         method: "PATCH",
         body: JSON.stringify({status})
       });
-      state.skills = await api("/me/skills");
+      await loadPersonalData();
       renderSkills();
-      showToast("Skill status updated.");
+      renderRecommendations();
+      showToast("Skill updated. SIGNAL is updating your recommendations.");
+      void watchRecommendationJob();
     } catch (error) {
       showToast(error.message, "error");
       renderSkills();
@@ -593,9 +652,11 @@
   async function deleteSkill(technologyId) {
     try {
       await api("/me/skills/" + encodeURIComponent(technologyId), {method: "DELETE"});
-      state.skills = await api("/me/skills");
+      await loadPersonalData();
       renderSkills();
-      showToast("Skill removed.");
+      renderRecommendations();
+      showToast("Skill removed. SIGNAL is updating your recommendations.");
+      void watchRecommendationJob();
     } catch (error) {
       showToast(error.message, "error");
     }
@@ -609,13 +670,17 @@
         body: JSON.stringify({technology_id: technologyId, event_type: eventType})
       });
       if (eventType === "marked_learning" || eventType === "completed_learning") {
-        state.skills = await api("/me/skills");
-        renderSkills();
-      }
-      showToast("Action recorded. Domain affinity updates in the next batch.");
-      if (state.page === "recommendations") {
         await loadPersonalData();
+        renderSkills();
         renderRecommendations();
+        showToast("Skill updated. SIGNAL is refreshing your recommendations; domain affinity updates in the next batch.");
+        void watchRecommendationJob();
+      } else {
+        showToast("Action recorded. Domain affinity updates in the next batch.");
+        if (state.page === "recommendations") {
+          await loadPersonalData();
+          renderRecommendations();
+        }
       }
     } catch (error) {
       showToast(error.message, "error");

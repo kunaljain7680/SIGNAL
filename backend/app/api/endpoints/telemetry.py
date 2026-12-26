@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from app.models.telemetry_event import TelemetryEvent
 from app.models.technology import Technology
 from app.models.user import User
 from app.models.user_skill import UserSkill
+from app.workers.recommendation_job_runner import enqueue_recommendation_job, run_recommendation_job
 from app.schemas.telemetry import (
     RecommendationFeedbackCreateRequest,
     RecommendationFeedbackResponse,
@@ -31,6 +32,7 @@ router = APIRouter()
 @router.post("/telemetry", response_model=TelemetryResponse, status_code=201)
 async def record_telemetry(
     request: TelemetryCreateRequest,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -56,6 +58,8 @@ async def record_telemetry(
 
     # Learning intent immediately informs future recommendations; affinity is
     # still recalculated in the separate batch, never on this request path.
+    recommendation_date = None
+    should_run_recommendations = False
     if request.event_type in {"marked_learning", "completed_learning"}:
         skill_status = (
             "pending" if request.event_type == "marked_learning" else "current"
@@ -79,8 +83,11 @@ async def record_telemetry(
             },
         )
         await db.execute(statement)
+        recommendation_date, should_run_recommendations = await enqueue_recommendation_job(db, user.id)
 
     await db.commit()
+    if should_run_recommendations and recommendation_date is not None:
+        background_tasks.add_task(run_recommendation_job, user.id, recommendation_date=recommendation_date)
     await db.refresh(event)
     return TelemetryResponse(
         id=event.id,

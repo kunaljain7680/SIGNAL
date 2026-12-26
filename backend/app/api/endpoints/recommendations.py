@@ -12,6 +12,7 @@ from app.api.dependencies.auth import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.recommendation import Recommendation
+from app.models.recommendation_job import RecommendationJob
 from app.models.recommendation_history import RecommendationHistory
 from app.models.signal_snapshot import SignalSnapshot
 from app.models.technology import Technology
@@ -19,6 +20,7 @@ from app.models.user import User
 from app.schemas.recommendation import (
     RecommendationHistoryResponse,
     RecommendationResponse,
+    RecommendationJobStatusResponse,
 )
 
 
@@ -51,6 +53,24 @@ def is_recommendation_stale(
     # A new snapshot exists, but this recommendation has not been reranked against it.
     return recommendation_snapshot_id != latest_snapshot.id
 
+
+
+
+@router.get("/jobs/latest", response_model=RecommendationJobStatusResponse | None)
+async def latest_recommendation_job(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Expose this user's latest durable recommendation-job state."""
+    return await db.scalar(
+        select(RecommendationJob)
+        .where(RecommendationJob.user_id == user.id)
+        .order_by(
+            RecommendationJob.recommendation_date.desc(),
+            RecommendationJob.created_at.desc(),
+        )
+        .limit(1)
+    )
 
 @router.get("/", response_model=list[RecommendationResponse])
 async def list_recommendations(

@@ -28,3 +28,16 @@ class RecommendationHistoryResponse(BaseModel):
     previous_category: str | None
     new_category: str
     changed_at: datetime
+
+class RecommendationJobStatusResponse(BaseModel):
+    id: uuid.UUID
+    recommendation_date: date
+    status: str
+    current_step: str
+    retry_count: int
+    next_retry_at: datetime | None
+    started_at: datetime | None
+    completed_at: datetime | None
+    updated_at: datetime
+    error_message: str | None
+

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +16,7 @@ from app.models.career_profile import CareerProfile
 from app.models.technology import Technology
 from app.models.user import User
 from app.models.user_skill import UserSkill
+from app.workers.recommendation_job_runner import enqueue_recommendation_job, run_recommendation_job
 from app.schemas.profile import (
     CareerProfileResponse,
     CareerProfileUpdate,
@@ -54,7 +55,10 @@ async def get_profile(
     if profile is None:
         profile = CareerProfile(user_id=user.id)
         db.add(profile)
-        await db.commit()
+        recommendation_date, should_run = await enqueue_recommendation_job(db, user.id)
+    await db.commit()
+    if should_run:
+        background_tasks.add_task(run_recommendation_job, user.id, recommendation_date=recommendation_date)
         await db.refresh(profile)
     return profile
 
@@ -62,6 +66,7 @@ async def get_profile(
 @router.patch("/profile", response_model=CareerProfileResponse)
 async def update_profile(
     request: CareerProfileUpdate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -92,8 +97,11 @@ async def update_profile(
         setattr(profile, field, value)
     profile.updated_at = datetime.now(timezone.utc)
 
+    recommendation_date, should_run = await enqueue_recommendation_job(db, user.id)
     await db.commit()
     await db.refresh(profile)
+    if should_run:
+        background_tasks.add_task(run_recommendation_job, user.id, recommendation_date=recommendation_date)
     return profile
 
 
@@ -124,6 +132,7 @@ async def list_skills(
 @router.post("/skills", response_model=UserSkillResponse, status_code=201)
 async def add_skill(
     request: UserSkillCreate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -164,7 +173,10 @@ async def add_skill(
         },
     ).returning(UserSkill.id)
     skill_id = await db.scalar(statement)
+    recommendation_date, should_run = await enqueue_recommendation_job(db, user.id)
     await db.commit()
+    if should_run:
+        background_tasks.add_task(run_recommendation_job, user.id, recommendation_date=recommendation_date)
     saved_skill = await db.scalar(select(UserSkill).where(UserSkill.id == skill_id))
     return UserSkillResponse(
         technology_id=technology.id,
@@ -180,6 +192,7 @@ async def add_skill(
 async def update_skill(
     technology_id: str,
     request: UserSkillUpdate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -213,8 +226,11 @@ async def update_skill(
     skill.completed_at = (
         datetime.now(timezone.utc) if request.status == "current" else None
     )
+    recommendation_date, should_run = await enqueue_recommendation_job(db, user.id)
     await db.commit()
     await db.refresh(skill)
+    if should_run:
+        background_tasks.add_task(run_recommendation_job, user.id, recommendation_date=recommendation_date)
     technology = await db.get(Technology, parsed_id)
     return UserSkillResponse(
         technology_id=parsed_id,
@@ -229,6 +245,7 @@ async def update_skill(
 @router.delete("/skills/{technology_id}", status_code=204)
 async def delete_skill(
     technology_id: str,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
