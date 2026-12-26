@@ -44,6 +44,11 @@ class _StaticBatchConnector:
     "Set SIGNAL_RUN_POSTGRES_ACCEPTANCE=1 to run PostgreSQL acceptance tests.",
 )
 class TestPostgreSQLAcceptance(unittest.IsolatedAsyncioTestCase):
+    async def asyncTearDown(self) -> None:
+        # Each IsolatedAsyncioTestCase method runs on a new event loop.
+        # Dispose pooled asyncpg connections before that loop is closed.
+        await engine.dispose()
+
     async def test_signal_snapshot_write_rolls_back_as_one_transaction(self) -> None:
         now = datetime.now(timezone.utc) + timedelta(days=365)
         window_end = now.replace(hour=0, minute=0, second=0, microsecond=0)
