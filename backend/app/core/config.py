@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     GROQ_ENTITY_MODEL: str = "openai/gpt-oss-120b"
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     SIGNAL_ADMIN_TOKEN: str | None = None
+    JWT_SECRET_KEY: str | None = None
+    JWT_ALGORITHM: str = "HS256"
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
