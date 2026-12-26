@@ -14,6 +14,7 @@
     profile: null,
     category: "",
     page: "overview",
+    operations: {ingestionRuns: [], ingestionFailures: [], recommendationJobs: []},
     authMode: "login",
     adminToken: "",
     selectedTechnology: null
