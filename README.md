@@ -2,111 +2,241 @@
 
 **Focus on what matters. Leave the noise.**
 
-SIGNAL is being built according to the locked architecture in `signal-architecture.md`.
+SIGNAL is a personalized technology-intelligence platform for software engineers. It ingests real evidence from Hacker News, GitHub and remote software-development jobs, turns that evidence into reproducible technology signals, and ranks technologies against an individual career profile.
 
-## Phase 1 — First Real Signal
+## What it demonstrates
 
-- The curated technology catalogue is read from PostgreSQL.
-- Hacker News is the only implemented evidence source in this phase.
-- HN ingestion is triggered manually from the backend script.
-- The `hn_v0` score maps normalized HN events in a seven-day window to a deterministic score stored in `signal_snapshots`.
-- Domain relevance uses only `technology.domain_tags`, manually entered `target_domains`, and `interests`.
-- The HTML dashboard reads saved backend state; opening or refreshing the page does not run ingestion or calculate a signal.
+- Multi-source ingestion with source isolation, scope checkpoints, idempotency and preserved raw payloads.
+- Deterministic-first technology entity resolution with exact aliases, PostgreSQL trigram matching and a human-review queue for ambiguous candidates.
+- Semantic evidence clustering with pgvector so cross-source coverage corroborates a story instead of multiplying its activity count.
+- Versioned, reproducible multi-source trend scoring with persisted raw features, component scores, confidence and hype-risk.
+- Separate personal relevance scoring using domains, skill adjacency, learning effort, career goals and delayed feedback affinity.
+- Per-user recommendation jobs, schema-validated AI explanations, retry/backoff, dead-letter recovery and usage tracking.
+- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback and candidate review.
 
-This phase does not implement multi-source adoption scoring, recommendation categories, skill adjacency, learning-effort weighting, persistent career profiles, scheduled ingestion, or AI enrichment. Those remain in their later architecture phases.
+## System flow
 
-The Phase 1 profile fields (`target_domains` and `interests`) are held in browser local storage and submitted to the domain-relevance API for calculation. They are not persisted in PostgreSQL. Persistent career profiles belong to Phase 5.
+~~~text
+HN / GitHub / Remotive
+        |
+        v
+Source connectors -> raw source_events + discovery scopes
+        |
+        v
+Normalization -> exact aliases -> pg_trgm -> candidate review
+        |
+        v
+Embeddings -> evidence_clusters
+        |
+        v
+Deterministic signal_v1 snapshots
+        |
+        v
+Career profile + skills + affinity -> recommendation_jobs
+        |
+        v
+Saved recommendations -> optional AI explanation -> dashboard
+        |
+        v
+Append-only telemetry -> nightly affinity batch
+~~~
 
-## Run locally (Windows PowerShell)
+Reads never start ingestion, recompute scores or call an LLM. Worker and CLI stages persist their results before the dashboard reads them.
 
-Start PostgreSQL from the repository root:
+## Stack
 
-```powershell
-cd F:\SIGNAL
+| Area | Technology |
+|---|---|
+| API | Python 3.12, FastAPI |
+| Database | PostgreSQL 16 |
+| ORM and migrations | SQLAlchemy async, asyncpg, Alembic |
+| Fuzzy matching | PostgreSQL pg_trgm |
+| Semantic similarity | PostgreSQL pgvector, 768 dimensions |
+| Connectors | HTTPX async clients, source-specific contracts |
+| Workers | Bounded asyncio fan-out and PostgreSQL job state |
+| AI | Gemini primary, Groq fallback, schema-validated narrow tasks |
+| Frontend | Static HTML, CSS and JavaScript |
+| Tests | unittest and GitHub Actions with PostgreSQL/pgvector |
+
+No Kafka, RabbitMQ, Redis, Kubernetes, separate vector database or paid infrastructure is required.
+
+## Local setup
+
+### 1. Configure environment
+
+From the repository root:
+
+~~~powershell
+Copy-Item .env.example .env
+~~~
+
+Set DATABASE_URL to the local Docker PostgreSQL URL. Keep existing local database values unchanged if already configured.
+
+Generate a private JWT secret:
+
+~~~powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+~~~
+
+Store it in the repository-root .env as JWT_SECRET_KEY. Never commit that value or paste it into chat.
+
+Optional keys:
+
+- SIGNAL_GITHUB_PAT: authenticated GitHub ingestion.
+- GEMINI_API_KEY: entity classification, embeddings and primary explanation generation.
+- GROQ_API_KEY: LLM fallback.
+- SIGNAL_ADMIN_TOKEN: protected candidate review and operational recovery.
+
+The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written.
+
+### 2. Start PostgreSQL and apply migrations
+
+~~~powershell
 docker compose up -d db
-```
-
-Start the API in a second terminal:
-
-```powershell
-cd F:\SIGNAL\backend
+cd backend
 .\venv\Scripts\Activate.ps1
 alembic upgrade head
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
+~~~
 
-Save the supplied Phase 1 dashboard HTML as `frontend/index.html` in the repository. Then serve the dashboard in a third terminal:
+### 3. Start the API
 
-```powershell
-cd F:\SIGNAL\frontend
-python -m http.server 5500 --bind 127.0.0.1
-```
+In a backend terminal:
 
-Open `http://127.0.0.1:5500` in the browser.
-
-## Run HN ingestion manually
-
-From the backend directory, with the virtual environment active:
-
-```powershell
-python scripts/run_hn_pipeline.py --technology "FastAPI"
-```
-
-Replace `FastAPI` with an exact `canonical_name` from the seeded catalogue to run another technology. The script stores raw HN source events, normalizes them, counts the seven-day window, and persists the `hn_v0` snapshot. Refresh the dashboard afterward to read the newly saved state.
-
-## Phase 1 API surface used by the dashboard
-
-- `GET /health` — confirms database connectivity.
-- `GET /technologies/` — reads the technology catalogue.
-- `GET /technologies/{technology_id}/signal` — reads the latest persisted snapshot; it does not calculate one.
-- `GET /technologies/{technology_id}/evidence` — reads normalized evidence and its original source identity.
-- `POST /technologies/domain-relevance` — calculates domain-only relevance from supplied profile inputs; it does not save the profile or change signal scores.
-
-The API enables CORS only for the two local dashboard origins used above (`127.0.0.1:5500` and `localhost:5500`).
-
-## Account setup
-
-Before registering a user, generate a unique JWT signing secret and store it only in the repository-root `.env` file:
-
-```powershell
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
-
-Set the printed value as `JWT_SECRET_KEY` in `.env`. Do not commit it or paste it into source files. Restart the API after updating `.env`.
-
-Register with `POST /auth/register`, then send the returned bearer token as `Authorization: Bearer <access_token>` to the `/me/*` and `/recommendations/*` endpoints. Tokens expire after the configured `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`.
-
-## Run the analysis pipeline
-
-After sources have been ingested, run the idempotent analysis stages from the backend directory:
-
-```powershell
+~~~powershell
 cd F:\SIGNAL\backend
 .\venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+~~~
+
+API health: http://127.0.0.1:8000/health
+
+Interactive API docs: http://127.0.0.1:8000/docs
+
+### 4. Start the dashboard
+
+In another terminal:
+
+~~~powershell
+cd F:\SIGNAL\frontend
+python -m http.server 5500 --bind 127.0.0.1
+~~~
+
+Open http://127.0.0.1:5500. The local API origin is configured in frontend/config.js.
+
+## Run the pipeline
+
+From F:\SIGNAL\backend, with the virtual environment active:
+
+Run analysis over already-persisted events:
+
+~~~powershell
 python scripts/run_signal_pipeline.py
-```
+~~~
 
-The pipeline normalizes persisted HN, GitHub and Remotive events, performs exact-alias / pg_trgm resolution, queues ambiguous mentions for optional LLM classification, generates missing embeddings when GEMINI_API_KEY is set, clusters corroborating evidence, and writes deterministic signal_v1 snapshots.
+Attempt due source ingestion before analysis:
 
-To also attempt due source ingestion before analysis:
-
-```powershell
+~~~powershell
 python scripts/run_signal_pipeline.py --ingest
-```
+~~~
 
-AI provider keys are optional. Without them, LLM classification and embedding generation are skipped; no placeholder vectors or classifications are written. The first-run LLM model defaults are Gemini gemini-3.8-flash and Groq openai/gpt-oss-120b. Configure provider accounts for their free tier only.
+The pipeline performs source-specific normalization, deterministic entity resolution, optional LLM candidate classification, optional embeddings, evidence clustering, multi-source scoring, telemetry affinity recomputation and per-user recommendation jobs.
 
-Technology-candidate review is disabled until SIGNAL_ADMIN_TOKEN is configured. Send it in the X-SIGNAL-ADMIN-TOKEN header to the protected /technology-candidates/ endpoints. The LLM only proposes classifications; human review is required before a taxonomy change.
+Useful individual workers:
 
-The multi-source trend engine reads corroborated evidence_clusters plus structured GitHub repository snapshot deltas. Its snapshots use signal_v1; the original Phase 1 hn_v0 snapshots and scoring path remain unchanged.
+~~~powershell
+python scripts/run_hn_normalization.py
+python scripts/run_github_normalization.py
+python scripts/recompute_user_affinity.py --batch-size 1000
+python scripts/run_recommendations.py
+python -m app.workers.scheduler
+~~~
 
-## Run tests
+All source ingestion respects persisted scope cursors, minimum-run intervals and provider quotas. The pipeline is safe to re-run.
 
-```powershell
+## User journey
+
+1. Register in the dashboard. Registration requires JWT_SECRET_KEY.
+2. Save career goals, experience level, target domains and interests.
+3. Add technologies as current skills or learning skills.
+4. Run ingestion and the analysis pipeline.
+5. Inspect saved LEARN NOW, WATCH, LATER and HYPE RISK recommendations.
+6. Drill down into raw-source evidence, mark learning, ignore a technology or rate a recommendation.
+7. Run the next affinity batch and recommendation job to see delayed relevance changes.
+
+Signal strength and personal relevance are separate dimensions: a technology can be trending strongly while remaining a low-priority recommendation for one profile.
+
+## API surface
+
+| Route | Purpose |
+|---|---|
+| GET /health | API/database health |
+| GET /sources/health | Persisted source health |
+| GET /technologies/ | Curated technology catalogue |
+| GET /technologies/{id}/signal | Latest saved signal snapshot |
+| GET /technologies/{id}/evidence | Paginated source evidence |
+| POST /auth/register and POST /auth/login | Account creation and login |
+| GET /auth/me | Restore authenticated browser session |
+| GET/PATCH /me/profile | Career profile |
+| GET/POST /me/skills | Current and learning skills |
+| GET /recommendations/ | Latest saved recommendations |
+| GET /recommendations/history | Category-change history |
+| POST /me/telemetry and POST /me/feedback | User actions and explicit ratings |
+
+Protected candidate-review and admin operations require X-SIGNAL-ADMIN-TOKEN. Candidate review is disabled until SIGNAL_ADMIN_TOKEN is configured.
+
+## Scoring and reliability
+
+- Historical Phase 1 hn_v0 snapshots remain unchanged.
+- signal_v1 snapshots persist formula version, scoring configuration version, source reporting state, raw features and component scores.
+- HN mentions, GitHub releases and job evidence contribute after clustering. GitHub repository snapshots are structured time-series inputs; they are not counted as independent narrative events.
+- Stale or down sources do not masquerade as fresh zero-activity sources. Weights are renormalized over fresh reporting sources.
+- AI may classify ambiguous mentions or explain an already-saved recommendation; it never produces the numeric score or category.
+- Transient source failures use 30s / 2m / 8m retries. GitHub quota-floor stops remain immediate. Malformed individual events are quarantined without discarding valid events in the same scope.
+- Daily recommendation jobs use a deterministic user/date idempotency key and independent retry state.
+- Telemetry is append-only. Affinity is recomputed separately and clamped per user/domain.
+
+## Tests and CI
+
+Run locally:
+
+~~~powershell
 cd F:\SIGNAL
 .\backend\venv\Scripts\Activate.ps1
 $env:PYTHONPATH = "$PWD\backend"
 python -m unittest discover -s tests -p "test_*.py" -v
-```
+~~~
 
-The checked-in schedules are source ingestion every six hours and the persisted analysis/recommendation pipeline nightly. Both respect source checkpoints, minimum-run intervals and per-user job idempotency.
+The SIGNAL tests workflow applies the full Alembic migration chain against PostgreSQL 16 with pgvector, runs the Python test suite, compiles Python files and checks frontend JavaScript/build-script syntax.
+
+The manual database-migration workflow uses the GitHub Actions secret SIGNAL_DATABASE_URL.
+
+## Free-tier deployment
+
+render.yaml defines a Render Free Python API service and a Render Free static dashboard. Supabase Free PostgreSQL is the external database.
+
+Create the Supabase project yourself, then configure the Supabase session-mode pooler connection string as DATABASE_URL in Render, using the SQLAlchemy asyncpg URL form. Configure SIGNAL_GITHUB_PAT only if GitHub ingestion is required. Gemini and Groq keys are optional.
+
+Before the first hosted request:
+
+1. Configure DATABASE_URL and optional provider credentials in Render.
+2. Set CORS_ORIGINS to the exact HTTPS origin of the Render static site.
+3. Apply Alembic migrations to the hosted database, locally using the hosted DATABASE_URL or with the manual migration workflow after adding SIGNAL_DATABASE_URL to GitHub Actions secrets.
+4. Confirm /health and /sources/health.
+5. Create a demo account, run one due ingestion/analysis cycle, and verify persisted recommendations.
+
+Free hosting can sleep, cold-start or pause after inactivity. This is a portfolio/demo deployment, not an always-on SLA.
+
+The scheduled ingestion and nightly analysis workflows are included on this branch. GitHub cron triggers execute only from the repository default branch; schedules begin after the owner reviews and merges this implementation branch into main. Manual dispatch is available after the required repository secrets are configured.
+
+## Interview walkthrough
+
+A five-minute demonstration:
+
+1. Open a technology and inspect its latest versioned signal snapshot.
+2. Drill down to HN/GitHub/Remotive evidence and trace each normalized record to its original source event.
+3. Explain deterministic alias matching, fuzzy matching and why unresolved mentions enter a human-review queue.
+4. Show a saved recommendation and distinguish signal score from personal relevance.
+5. Mark a technology as learning, then explain how the next affinity batch changes subsequent recommendations.
+6. Demonstrate retry/checkpoint/DLQ behavior and explain why a malformed event does not discard valid events from the same scope.
+
+The engineering story is a traceable ingestion-to-evidence pipeline with deterministic scoring, user-specific ranking, bounded AI enrichment and explicit recovery behavior—not an LLM making unexplained recommendations.
