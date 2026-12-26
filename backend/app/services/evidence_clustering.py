@@ -18,6 +18,12 @@ SEMANTIC_DUPLICATE_SIMILARITY = 0.92
 SEMANTIC_LOOKBACK_DAYS = 14
 
 
+def is_semantic_duplicate_distance(cosine_distance: float) -> bool:
+    if cosine_distance < 0.0 or cosine_distance > 2.0:
+        raise ValueError("Cosine distance must be between 0 and 2.")
+    return cosine_distance < (1.0 - SEMANTIC_DUPLICATE_SIMILARITY)
+
+
 @dataclass(frozen=True)
 class ClusteringSummary:
     examined: int
@@ -88,8 +94,8 @@ async def cluster_pending_evidence(
         nearest = nearest_result.first()
 
         cluster_id = None
-        if nearest is not None and float(nearest.cosine_distance) < (
-            1.0 - SEMANTIC_DUPLICATE_SIMILARITY
+        if nearest is not None and is_semantic_duplicate_distance(
+            float(nearest.cosine_distance)
         ):
             cluster_id = nearest.evidence_cluster_id
             linked_existing += 1
