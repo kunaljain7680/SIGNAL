@@ -109,8 +109,8 @@ class TestHNScopedNormalization(unittest.IsolatedAsyncioTestCase):
         second_insert = mock_db.execute.await_args_list[2].args[0]
         first_params = first_insert.compile(dialect=postgresql.dialect()).params
         second_params = second_insert.compile(dialect=postgresql.dialect()).params
-        self.assertEqual(len(first_params), 12)
-        self.assertEqual(len(second_params), 6)
+        self.assertEqual(len(first_params), 14)
+        self.assertEqual(len(second_params), 7)
 
     async def test_no_scoped_pending_hn_events_does_not_commit(self) -> None:
         mock_db = AsyncMock()
