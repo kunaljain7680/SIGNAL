@@ -162,7 +162,7 @@ async def recompute_pending_user_affinity(
             {
                 "user_id": user_id,
                 "domain_tag": domain,
-                "affinity_score": delta_and_count[0],
+                "affinity_score": clamp_affinity(delta_and_count[0]),
                 "event_count": int(delta_and_count[1]),
                 "last_updated_at": current_time,
             }
