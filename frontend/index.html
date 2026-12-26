@@ -35,6 +35,7 @@
       <div class="sidebar-label secondary-label">OPERATIONS</div>
       <nav class="nav-list">
         <button class="nav-item" data-page="review"><span class="nav-icon">⌁</span><span>Candidate review</span><span class="admin-dot"></span></button>
+        <button class="nav-item" data-page="operations"><span class="nav-icon">◉</span><span>Operations</span></button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -211,6 +212,19 @@
             <div class="admin-key-row"><label class="field"><span>ADMIN TOKEN</span><input type="password" id="admin-token" placeholder="Enter SIGNAL_ADMIN_TOKEN"></label><button class="button button-primary" id="load-candidates">Load queue <span>→</span></button></div>
             <div id="candidate-list"><div class="empty-inline">Enter the admin token to view pending candidate suggestions.</div></div>
           </section>
+        </section>
+
+        <section class="page" id="page-operations">
+          <div class="page-heading page-heading-small"><div><div class="eyebrow"><span class="eyebrow-line"></span> PIPELINE OBSERVABILITY</div><h1>Operations <em>control.</em></h1><p class="page-subtitle">Inspect source runs, quarantined events and per-user jobs. Recovery actions remain protected and respect provider cooldowns.</p></div></div>
+          <section class="panel admin-panel">
+            <div class="admin-key-row"><label class="field"><span>ADMIN TOKEN</span><input type="password" id="ops-admin-token" placeholder="Enter SIGNAL_ADMIN_TOKEN"></label><button class="button button-primary" id="load-operations">Load operations <span>→</span></button></div>
+            <div id="operations-status" class="muted-text">Admin token required to inspect operational state.</div>
+          </section>
+          <div class="operations-grid">
+            <section class="panel admin-panel"><div class="panel-heading"><div><div class="panel-kicker">SOURCE EXECUTION</div><h2>Ingestion runs</h2><p>Per-source state, retries and checkpoint progress.</p></div><span class="metric-note">LATEST 30</span></div><div id="ingestion-run-list"><div class="empty-inline">Load operations to view ingestion runs.</div></div></section>
+            <section class="panel admin-panel"><div class="panel-heading"><div><div class="panel-kicker">QUARANTINE</div><h2>Ingestion failures</h2><p>Malformed records retained for manual review.</p></div><span class="metric-note">LATEST 30</span></div><div id="ingestion-failure-list"><div class="empty-inline">Load operations to view quarantined failures.</div></div></section>
+            <section class="panel admin-panel operations-wide"><div class="panel-heading"><div><div class="panel-kicker">PER-USER CHECKPOINTS</div><h2>Recommendation jobs</h2><p>Idempotent daily jobs and independent recovery status.</p></div><span class="metric-note">LATEST 30</span></div><div id="recommendation-job-list"><div class="empty-inline">Load operations to view recommendation jobs.</div></div></section>
+          </div>
         </section>
 
         <footer class="app-footer"><span><span class="footer-mark">●</span> SIGNAL <span class="footer-tagline">Focus on what matters. Leave the noise.</span></span><span id="footer-build">PERSISTED STATE · DETERMINISTIC SCORING</span></footer>
