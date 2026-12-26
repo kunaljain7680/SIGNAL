@@ -17,8 +17,12 @@
     operations: {ingestionRuns: [], ingestionFailures: [], recommendationJobs: []},
     authMode: "login",
     adminToken: "",
-    selectedTechnology: null
+    selectedTechnology: null,
+    exploreQuery: "",
+    exploreResults: null,
+    exploreSequence: 0
   };
+  let exploreSearchTimer = null;
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -290,31 +294,110 @@
   }
 
   function renderExplore() {
-    const query = ($("#technology-search").value || "").trim().toLowerCase();
+    const rawQuery = ($("#technology-search").value || "").trim();
+    const query = rawQuery.toLowerCase();
     const domain = $("#domain-filter").value;
     const sort = $("#signal-sort").value;
-    let items = state.technologies.filter(technology => {
-      const text = [technology.canonical_name, technology.description, ...(technology.domain_tags || [])].join(" ").toLowerCase();
-      return (!query || text.includes(query)) && (!domain || (technology.domain_tags || []).includes(domain));
-    }).map(technology => ({technology, signal: scoreOf(technology.id)}));
+
+    if (query && query.length < 2) {
+      $("#explore-result-count").textContent = "TYPE AT LEAST 2 CHARACTERS";
+      $("#technology-grid").innerHTML = '<div class="empty-inline">Type at least two characters to search the catalogue.</div>';
+      return;
+    }
+    if (query && (state.exploreQuery !== query || state.exploreResults === null)) {
+      $("#explore-result-count").textContent = "SEARCHING CATALOGUE…";
+      $("#technology-grid").innerHTML = '<div class="empty-inline">Searching names, aliases and possible spelling matches…</div>';
+      return;
+    }
+
+    const catalogue = query ? (state.exploreResults || []) : state.technologies;
+    let items = catalogue.filter(technology =>
+      !domain || (technology.domain_tags || []).includes(domain)
+    ).map(technology => ({technology, signal: scoreOf(technology.id)}));
     items.sort((a, b) => {
       if (sort === "name") return a.technology.canonical_name.localeCompare(b.technology.canonical_name);
       if (sort === "confidence") return Number(confidenceOf(b.signal) || 0) - Number(confidenceOf(a.signal) || 0);
       return Number(b.signal?.final_score || 0) - Number(a.signal?.final_score || 0);
     });
     $("#explore-result-count").textContent = items.length + " TECHNOLOGIES";
-    $("#technology-grid").innerHTML = items.length ? items.map(({technology, signal}) => {
+    if (!items.length) {
+      const safeQuery = escapeHtml(rawQuery);
+      const requestAction = state.token
+        ? '<button class="button button-secondary small" data-request-technology="' + safeQuery + '">Ask SIGNAL to review this technology</button>'
+        : '<button class="button button-secondary small" id="request-technology-signin">Sign in to request this technology</button>';
+      $("#technology-grid").innerHTML =
+        '<div class="empty-state compact-empty"><strong>“' + safeQuery + '” is not in the tracked catalogue yet.</strong>' +
+        '<p>Submit a request for AI classification. New technologies and aliases still go through human review before becoming canonical.</p>' +
+        requestAction + '</div>';
+      return;
+    }
+    $("#technology-grid").innerHTML = items.map(({technology, signal}) => {
       const score = signal ? Math.round(Number(signal.final_score || 0)) : null;
       const conf = confidenceOf(signal);
+      const matchLabel = technology.match_type === "fuzzy"
+        ? "Possible spelling match · " + Math.round(Number(technology.similarity || 0) * 100) + "%"
+        : technology.match_type === "exact_alias" ? "Alias match" : "Exact match";
       return '<article class="technology-card" data-technology="' + escapeHtml(technology.id) + '">' +
         '<div class="tech-card-top"><span class="tech-monogram">' + escapeHtml(initials(technology.canonical_name)) + '</span>' +
         (score == null ? '<span class="score-pill">NO SNAPSHOT</span>' : '<span class="score-pill">' + score + " SIGNAL</span>") + "</div>" +
         '<h3>' + escapeHtml(technology.canonical_name) + '</h3>' +
         '<p>' + escapeHtml(technology.description || "Tracked technology in the SIGNAL catalogue.") + '</p>' +
         '<div class="tag-row">' + (technology.domain_tags || []).slice(0, 3).map(tag => '<span class="tag">' + escapeHtml(tag) + "</span>").join("") + "</div>" +
-        '<div class="tech-card-foot"><span>' + (conf == null ? "Confidence unavailable" : '<i class="confidence-dot"></i>' + Math.round(conf * 100) + "% confidence") + '</span><span>Inspect ↗</span></div>' +
+        '<div class="tech-card-foot"><span>' + (query ? escapeHtml(matchLabel) : (conf == null ? "Confidence unavailable" : '<i class="confidence-dot"></i>' + Math.round(conf * 100) + "% confidence")) + '</span><span>Inspect ↗</span></div>' +
       "</article>";
-    }).join("") : '<div class="empty-inline">No technologies match this search.</div>';
+    }).join("");
+  }
+
+  function scheduleTechnologySearch() {
+    const query = ($("#technology-search").value || "").trim();
+    const normalizedQuery = query.toLowerCase();
+    state.exploreQuery = normalizedQuery;
+    state.exploreResults = normalizedQuery ? null : null;
+    state.exploreSequence += 1;
+    const sequence = state.exploreSequence;
+    window.clearTimeout(exploreSearchTimer);
+    if (!normalizedQuery) {
+      renderExplore();
+      return;
+    }
+    renderExplore();
+    if (normalizedQuery.length < 2) return;
+    exploreSearchTimer = window.setTimeout(async () => {
+      try {
+        const results = await api(
+          "/technologies/search?q=" + encodeURIComponent(query) + "&limit=50"
+        );
+        if (sequence !== state.exploreSequence) return;
+        state.exploreResults = Array.isArray(results) ? results : [];
+        renderExplore();
+      } catch (error) {
+        if (sequence !== state.exploreSequence) return;
+        state.exploreResults = [];
+        renderExplore();
+        showToast(error.message || "Technology search failed.", "error");
+      }
+    }, 250);
+  }
+
+  async function requestTechnology(mentionText) {
+    if (!state.token) return showAuth("login");
+    try {
+      const candidate = await api("/technology-candidates/request", {
+        method: "POST",
+        body: JSON.stringify({
+          mention_text: mentionText,
+          context: "Requested by a signed-in user from the SIGNAL technology catalogue."
+        })
+      });
+      const statusText = candidate.status === "approved"
+        ? "This request has already been reviewed."
+        : candidate.status === "rejected"
+          ? "This technology request was previously rejected."
+          : "Technology request classified and submitted for human review.";
+      showToast(statusText);
+    } catch (error) {
+      showToast(error.message || "Technology request could not be submitted.", "error");
+    }
   }
 
   function categoryClass(category) {
@@ -851,6 +934,9 @@
         if (state.token) return goToPage("profile");
         return showAuth("register");
       }
+      const requestTechnologyButton = event.target.closest("[data-request-technology]");
+      if (requestTechnologyButton) return requestTechnology(requestTechnologyButton.dataset.requestTechnology);
+      if (event.target.closest("#request-technology-signin")) return showAuth("login");
       if (event.target.closest("#focus-signin") || event.target.closest("#recommendation-signin") ||
           event.target.closest("#profile-signin") || event.target.closest("#activity-signin")) {
         return showAuth("login");
@@ -895,7 +981,7 @@
     $("#auth-form").addEventListener("submit", submitAuth);
     $("#profile-form").addEventListener("submit", saveProfile);
     $("#add-skill-button").addEventListener("click", addSkill);
-    $("#technology-search").addEventListener("input", renderExplore);
+    $("#technology-search").addEventListener("input", scheduleTechnologySearch);
     $("#signal-sort").addEventListener("change", renderExplore);
     $("#domain-filter").addEventListener("change", renderExplore);
     $("#load-candidates").addEventListener("click", loadCandidates);

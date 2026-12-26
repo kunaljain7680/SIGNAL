@@ -9,17 +9,69 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.admin import require_admin_token
+from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
 from app.models.technology_candidate import TechnologyCandidate
+from app.models.user import User
 from app.schemas.technology_candidate import (
     CandidateReviewRequest,
     TechnologyCandidateResponse,
+    TechnologyRequestCreate,
 )
 from app.services.candidate_review import review_technology_candidate
+from app.services.candidate_classification import create_user_technology_candidate
 
 
 router = APIRouter()
 
+
+
+
+@router.post(
+    "/request",
+    response_model=TechnologyCandidateResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def request_technology(
+    request: TechnologyRequestCreate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Classify a missing user-requested technology and submit it for review."""
+    try:
+        summary = await create_user_technology_candidate(
+            db,
+            request.mention_text,
+            request.context,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        ) from exc
+
+    if not summary.ai_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Technology classification is unavailable because no AI provider "
+                "is configured. The request was not saved."
+            ),
+        )
+    if not summary.classification_succeeded or summary.candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "SIGNAL could not confidently classify this request. "
+                "No catalogue entry was created; please try again later."
+            ),
+        )
+    return summary.candidate
 
 @router.get(
     "/",

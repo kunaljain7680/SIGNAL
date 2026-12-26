@@ -31,3 +31,10 @@ class CandidateReviewRequest(BaseModel):
     description: str | None = Field(default=None, max_length=2_000)
     domain_tags: list[str] = Field(default_factory=list, max_length=12)
     learning_effort_hours_estimate: int | None = Field(default=None, ge=1, le=10_000)
+
+class TechnologyRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mention_text: str = Field(min_length=2, max_length=120)
+    context: str | None = Field(default=None, max_length=500)
+

@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import case, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
@@ -11,19 +11,30 @@ from app.models.signal_snapshot import SignalSnapshot
 from app.models.source import Source
 from app.models.source_event import SourceEvent
 from app.models.technology import Technology
+from app.models.technology_alias import TechnologyAlias
 from app.schemas.domain_relevance import (
     DomainRelevanceRequest,
     TechnologyDomainRelevanceResponse,
 )
 from app.schemas.evidence import TechnologyEvidenceResponse
 from app.schemas.signal_snapshot import TechnologySignalResponse
-from app.schemas.technology import TechnologyCreate, TechnologyResponse
+from app.schemas.technology import (
+    TechnologyCreate,
+    TechnologyResponse,
+    TechnologySearchResponse,
+)
+from app.api.dependencies.admin import require_admin_token
 from app.services.domain_relevance import calculate_domain_relevance
 
 router = APIRouter()
 
 
-@router.post("/", response_model=TechnologyResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=TechnologyResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin_token)],
+)
 async def create_technology(
     tech_in: TechnologyCreate,
     db: AsyncSession = Depends(get_db),
@@ -46,6 +57,80 @@ async def create_technology(
 async def list_technologies(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Technology).order_by(Technology.canonical_name))
     return result.scalars().all()
+
+
+
+@router.get("/search", response_model=list[TechnologySearchResponse])
+async def search_technologies(
+    q: str = Query(min_length=2, max_length=120),
+    limit: int = Query(default=20, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    """Search active technologies by canonical name, alias and pg_trgm similarity."""
+    term = " ".join(q.split())
+    if len(term) < 2:
+        return []
+    normalized_term = term.casefold()
+
+    exact_name = func.lower(Technology.canonical_name) == normalized_term
+    exact_alias = func.bool_or(
+        func.lower(TechnologyAlias.alias_text) == normalized_term
+    )
+    alias_similarity = func.max(
+        func.similarity(func.lower(TechnologyAlias.alias_text), normalized_term)
+    )
+    canonical_similarity = func.similarity(
+        func.lower(Technology.canonical_name), normalized_term
+    )
+    best_similarity = func.greatest(
+        canonical_similarity,
+        func.coalesce(alias_similarity, 0.0),
+    )
+
+    statement = (
+        select(Technology, exact_alias, best_similarity)
+        .outerjoin(
+            TechnologyAlias,
+            TechnologyAlias.technology_id == Technology.id,
+        )
+        .where(Technology.status == "active")
+        .group_by(Technology.id)
+        .having(
+            or_(
+                exact_name,
+                exact_alias,
+                best_similarity >= 0.60,
+            )
+        )
+        .order_by(
+            case((exact_name, 0), (exact_alias, 1), else_=2),
+            desc(best_similarity),
+            Technology.canonical_name.asc(),
+        )
+        .limit(limit)
+    )
+    result = await db.execute(statement)
+    response: list[TechnologySearchResponse] = []
+    for technology, alias_match, similarity_score in result.all():
+        if exact_name_value := (technology.canonical_name.casefold() == normalized_term):
+            match_type = "exact_name"
+            score = 1.0
+        elif alias_match:
+            match_type = "exact_alias"
+            score = 1.0
+        else:
+            match_type = "fuzzy"
+            score = float(similarity_score or 0.0)
+
+        base = TechnologyResponse.model_validate(technology).model_dump()
+        response.append(
+            TechnologySearchResponse(
+                **base,
+                match_type=match_type,
+                similarity=score,
+            )
+        )
+    return response
 
 
 @router.post(

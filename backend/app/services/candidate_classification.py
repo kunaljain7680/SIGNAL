@@ -27,6 +27,14 @@ class CandidateClassificationSummary:
     skipped_no_provider: int
 
 
+@dataclass(frozen=True)
+class UserTechnologyRequestSummary:
+    candidate: TechnologyCandidate | None
+    ai_configured: bool
+    classification_succeeded: bool
+    already_submitted: bool
+
+
 def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -193,3 +201,152 @@ async def classify_unresolved_mentions(
         provider_failures=provider_failures,
         skipped_no_provider=skipped_no_provider,
     )
+
+async def create_user_technology_candidate(
+    db: AsyncSession,
+    mention_text: str,
+    context: str | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+    now_factory: Callable[[], datetime] = _now_utc,
+) -> UserTechnologyRequestSummary:
+    """Classify an explicit user request and place it in the human-review queue.
+
+    Search typos are handled earlier by pg_trgm. This LLM call is only for a
+    genuinely untracked name submitted by the user; it never creates or approves
+    a canonical technology.
+    """
+    mention = " ".join(mention_text.split())
+    mention_key = normalize_mention_key(mention)
+    if len(mention_key) < 2:
+        raise ValueError("Technology name must contain at least two characters.")
+
+    existing = await db.scalar(
+        select(TechnologyCandidate).where(
+            TechnologyCandidate.mention_key == mention_key
+        )
+    )
+    if existing is not None:
+        return UserTechnologyRequestSummary(
+            candidate=existing,
+            ai_configured=True,
+            classification_succeeded=True,
+            already_submitted=True,
+        )
+
+    now = now_factory()
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("Technology request clock must be timezone-aware.")
+
+    outcome = await (llm_client or LLMClient()).classify(
+        mention,
+        context or "Explicit technology catalogue request from a SIGNAL user.",
+    )
+    if not outcome.configured:
+        return UserTechnologyRequestSummary(
+            candidate=None,
+            ai_configured=False,
+            classification_succeeded=False,
+            already_submitted=False,
+        )
+
+    classification = outcome.classification
+    if classification is None:
+        for attempt in outcome.attempts:
+            db.add(
+                LLMUsage(
+                    provider=attempt.provider,
+                    model=attempt.model,
+                    task="entity_resolution",
+                    normalized_event_id=None,
+                    technology_candidate_id=None,
+                    input_tokens=attempt.input_tokens,
+                    output_tokens=attempt.output_tokens,
+                    estimated_cost_usd=None,
+                    latency_ms=attempt.latency_ms,
+                    success=False,
+                    error_type=attempt.error_type,
+                )
+            )
+        await db.commit()
+        return UserTechnologyRequestSummary(
+            candidate=None,
+            ai_configured=True,
+            classification_succeeded=False,
+            already_submitted=False,
+        )
+
+    matched_technology_id = None
+    suggested_name = (
+        classification.suggested_canonical_name.strip()
+        if classification.suggested_canonical_name
+        else None
+    )
+    if classification.is_known_alias and suggested_name:
+        matched_technology_id = await db.scalar(
+            select(Technology.id).where(
+                func.lower(Technology.canonical_name) == suggested_name.casefold(),
+                Technology.status == "active",
+            )
+        )
+
+    candidate_insert = insert(TechnologyCandidate).values(
+        mention_key=mention_key,
+        mention_text=mention,
+        suggested_canonical_name=suggested_name,
+        matched_technology_id=matched_technology_id,
+        is_known_alias=classification.is_known_alias,
+        is_new_technology=classification.is_new_technology,
+        is_noise=classification.is_noise,
+        confidence=classification.confidence,
+        reasoning=classification.reasoning,
+        status="pending",
+        first_normalized_event_id=None,
+        occurrence_count=1,
+        created_at=now,
+        updated_at=now,
+    )
+    candidate_insert = candidate_insert.on_conflict_do_nothing(
+        index_elements=["mention_key"]
+    ).returning(TechnologyCandidate.id)
+    candidate_id = await db.scalar(candidate_insert)
+    if candidate_id is None:
+        candidate = await db.scalar(
+            select(TechnologyCandidate).where(
+                TechnologyCandidate.mention_key == mention_key
+            )
+        )
+        if candidate is None:
+            raise LookupError("Technology request could not be persisted.")
+        candidate_id = candidate.id
+
+    for attempt in outcome.attempts:
+        db.add(
+            LLMUsage(
+                provider=attempt.provider,
+                model=attempt.model,
+                task="entity_resolution",
+                normalized_event_id=None,
+                technology_candidate_id=(
+                    candidate_id if attempt.success else None
+                ),
+                input_tokens=attempt.input_tokens,
+                output_tokens=attempt.output_tokens,
+                estimated_cost_usd=None,
+                latency_ms=attempt.latency_ms,
+                success=attempt.success,
+                error_type=attempt.error_type,
+            )
+        )
+
+    await db.commit()
+    candidate = await db.get(TechnologyCandidate, candidate_id)
+    if candidate is None:
+        raise LookupError("Technology candidate disappeared after commit.")
+    return UserTechnologyRequestSummary(
+        candidate=candidate,
+        ai_configured=True,
+        classification_succeeded=True,
+        already_submitted=False,
+    )
+

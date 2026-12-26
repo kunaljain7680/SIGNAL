@@ -26,3 +26,8 @@ class TechnologyResponse(BaseModel):
 
     # Allow Pydantic to read data directly from the SQLAlchemy model attributes
     model_config = ConfigDict(from_attributes=True)
+
+class TechnologySearchResponse(TechnologyResponse):
+    match_type: Literal["exact_name", "exact_alias", "fuzzy"]
+    similarity: float = Field(ge=0.0, le=1.0)
+
