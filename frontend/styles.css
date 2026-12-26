@@ -532,3 +532,6 @@ html[data-theme="light"] .footer-tagline { color: #68738a; }
 html[data-theme="light"] .operation-row,
 html[data-theme="light"] .feedback-rule,
 html[data-theme="light"] .skill-row { border-color: rgba(35,45,75,.12); }
+
+.field-hint { display: block; margin-top: 6px; color: var(--muted-2, #7d85a1); font-size: 11px; line-height: 1.5; }
+html[data-theme="light"] .field-hint { color: #626d85; }
