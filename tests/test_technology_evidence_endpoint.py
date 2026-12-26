@@ -161,7 +161,7 @@ class TestTechnologyEvidenceEndpoint(unittest.TestCase):
         compiled_where = where_clause.compile(dialect=postgresql.dialect())
         where_sql = str(compiled_where).lower()
 
-        self.assertIn("normalized_events.technology_id", where_sql)
+        self.assertIn("normalized_events.resolved_technology_id", where_sql)
         self.assertNotIn("sources.type", where_sql)
         self.assertIn(technology_id, compiled_where.params.values())
 
