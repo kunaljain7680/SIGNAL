@@ -143,3 +143,10 @@ These deployment and live-provider checks are not claimed complete merely becaus
 - **Ingestion crash recovery:** The scheduler now marks PENDING/FETCHING/RETRYING runs older than the 20-minute stale window FAILED, clears next_retry_at and recalculates source health. The window is longer than the maximum configured three-step backoff plus normal request time.
 - **Recommendation recovery:** The bounded recommendation worker also discovers due RETRYING/PENDING jobs and stale RUNNING jobs, then resumes them through the same user/date idempotency key.
 - **Learning completion semantics:** `marked_learning` sets UserSkill to pending; `completed_learning` sets it to mastered. This aligns the feedback action with the recommendation engine's mastered-skill exclusion.
+
+### Final integration hardening
+
+- **GitHub observation time:** Repository snapshots are timestamped with SIGNAL's `source_events.fetched_at`, not the repository's provider `updated_at`. The latter can remain unchanged while star/fork observations are collected on later days, which would otherwise distort time-window deltas. The raw provider timestamp remains preserved.
+- **Admin source recovery:** Failed/dead-letter HN and GitHub runs can be retried through the protected admin recovery path without waiting for the ordinary source interval. Remotive deliberately retains its six-hour last-successful-fetch guard; the recovery path does not add a Remotive force-fetch option.
+- **Frontend link boundary:** External evidence URLs are accepted only when the parsed URL scheme is HTTP or HTTPS; raw provider text is HTML-escaped before display.
+- **Local database image:** Docker Compose now uses the PostgreSQL 16 pgvector image required by the vector migration and semantic-clustering stages; database credentials and the user's `.env` are unchanged.
