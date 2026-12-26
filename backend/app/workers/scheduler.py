@@ -268,21 +268,27 @@ async def run_due_sources_once(
     *,
     session_factory: async_sessionmaker[AsyncSession] = AsyncSessionLocal,
     now_factory: Callable[[], datetime] = _utcnow,
+    max_concurrency: int = MAX_CONCURRENT_SOURCE_RUNS,
 ) -> None:
-    """Run every due registered source sequentially, isolating each source failure."""
+    """Run due sources concurrently with bounded fan-out and failure isolation."""
+    if max_concurrency < 1:
+        raise ValueError("max_concurrency must be positive.")
+
     now = _as_utc(now_factory(), "Scheduler clock")
     await reap_stale_ingestion_runs(
         session_factory=session_factory,
         now=now,
     )
     due_connectors = await _get_due_connector_names(now, session_factory)
-
-    semaphore = asyncio.Semaphore(MAX_CONCURRENT_SOURCE_RUNS)
+    semaphore = asyncio.Semaphore(max_concurrency)
 
     async def run_one(connector_name: str) -> None:
+        source_identity = CONNECTOR_SOURCE_IDENTITY[connector_name]
         async with semaphore:
-            source_identity = CONNECTOR_SOURCE_IDENTITY[connector_name]
-            attempt_started_at = _as_utc(now_factory(), "Scheduler attempt start")
+            attempt_started_at = _as_utc(
+                now_factory(),
+                "Scheduler attempt start",
+            )
             try:
                 outcome: RunOutcome = await run_source_once(
                     connector_name,
@@ -314,9 +320,7 @@ async def run_due_sources_once(
                         connector_name,
                     )
 
-    await asyncio.gather(
-        *(run_one(connector_name) for connector_name in due_connectors)
-    )
+    await asyncio.gather(*(run_one(name) for name in due_connectors))
 
 
 async def run_scheduler_forever(
