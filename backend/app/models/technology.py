@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Text, Integer, CheckConstraint, text
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Text, Integer, CheckConstraint, Index, text
 from sqlalchemy.dialects.postgresql import UUID, ARRAY, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,41 +17,35 @@ class Technology(Base):
         primary_key=True,
         server_default=text("gen_random_uuid()"),
     )
-
     canonical_name: Mapped[str] = mapped_column(
         Text,
         nullable=False,
         unique=True,
     )
-
     slug: Mapped[str] = mapped_column(
         Text,
         nullable=False,
         unique=True,
     )
-
-    description: Mapped[str | None] = mapped_column(
-        Text,
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description_embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(768),
         nullable=True,
     )
-
     domain_tags: Mapped[list[str]] = mapped_column(
         ARRAY(Text),
         nullable=False,
         server_default="{}",
     )
-
     learning_effort_hours_estimate: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True,
     )
-
     status: Mapped[str] = mapped_column(
         Text,
         nullable=False,
         server_default="active",
     )
-
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),
         nullable=False,
@@ -61,5 +56,10 @@ class Technology(Base):
         CheckConstraint(
             "status IN ('active', 'candidate', 'archived')",
             name="check_technology_status",
+        ),
+        Index(
+            "idx_technologies_domain_tags",
+            "domain_tags",
+            postgresql_using="gin",
         ),
     )

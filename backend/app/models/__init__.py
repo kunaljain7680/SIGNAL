@@ -1,6 +1,9 @@
 from app.models.normalized_event import NormalizedEvent
 from app.models.signal_snapshot import SignalSnapshot
 from app.models.technology_alias import TechnologyAlias
+from app.models.technology_candidate import TechnologyCandidate
+from app.models.technology_relationship import TechnologyRelationship
+from app.models.evidence_cluster import EvidenceCluster
 from app.models.ingestion_run import IngestionRun
 from app.models.source import Source
 from app.models.source_event import SourceEvent
@@ -9,11 +12,14 @@ from app.models.technology import Technology
 
 __all__ = [
     "Technology",
+    "TechnologyAlias",
+    "TechnologyRelationship",
+    "TechnologyCandidate",
     "Source",
     "SourceEvent",
     "SourceEventScope",
     "NormalizedEvent",
+    "EvidenceCluster",
     "SignalSnapshot",
-    "TechnologyAlias",
     "IngestionRun",
 ]

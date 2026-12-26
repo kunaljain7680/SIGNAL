@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -22,10 +23,14 @@ class NormalizedEvent(Base):
         nullable=False,
         unique=True,
     )
-    technology_id: Mapped[uuid.UUID] = mapped_column(
+    technology_mention_text: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+    resolved_technology_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("technologies.id"),
-        nullable=False,
+        nullable=True,
     )
     event_type: Mapped[str] = mapped_column(
         Text,
@@ -39,6 +44,15 @@ class NormalizedEvent(Base):
     summary_text: Mapped[str] = mapped_column(
         Text,
         nullable=False,
+    )
+    summary_embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(768),
+        nullable=True,
+    )
+    evidence_cluster_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("evidence_clusters.id", ondelete="SET NULL"),
+        nullable=True,
     )
     source_url: Mapped[str | None] = mapped_column(
         Text,
