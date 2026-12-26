@@ -68,6 +68,7 @@ class TestPostgreSQLAcceptance(unittest.IsolatedAsyncioTestCase):
                         is_active=True,
                     )
                 )
+                await session.flush()
                 session.add(
                     CareerProfile(
                         user_id=user_id,
