@@ -70,6 +70,7 @@ async def register(
 
     user = User(
         email=str(request.email).strip().casefold(),
+        display_name=request.display_name,
         password_hash=password_hash,
     )
     db.add(user)

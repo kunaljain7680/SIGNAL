@@ -186,9 +186,9 @@
   }
 
   function updateAccount() {
-    const name = state.user?.email || "Guest session";
+    const name = state.user?.display_name || state.user?.email || "Guest session";
     $("#account-name").textContent = name;
-    $("#account-subtitle").textContent = state.user ? "Personal radar active" : "Sign in to personalize";
+    $("#account-subtitle").textContent = state.user?.email || "Sign in to personalize";
     $("#user-avatar").textContent = initials(name);
     $("#top-login-button").textContent = state.user ? "Sign out ↗" : "Sign in ↗";
     $("#recommendation-count").textContent = state.recommendations.length || "—";
@@ -531,6 +531,11 @@
     $("#auth-title").innerHTML = mode === "register" ? "Start with your <em>signal.</em>" : "Make the signal <em>personal.</em>";
     $("#auth-submit").innerHTML = mode === "register" ? "Create account <span>→</span>" : "Sign in <span>→</span>";
     $("#auth-password").autocomplete = mode === "register" ? "new-password" : "current-password";
+    const displayNameField = $("#auth-display-name-field");
+    const displayNameInput = $("#auth-display-name");
+    displayNameField.classList.toggle("hidden", mode !== "register");
+    displayNameInput.required = mode === "register";
+    displayNameInput.disabled = mode !== "register";
     $("#auth-password-hint").textContent = mode === "register"
       ? "Use 12+ characters with uppercase, lowercase and a number."
       : "Use your account password to continue.";
@@ -550,11 +555,13 @@
     const email = $("#auth-email").value.trim();
     const password = $("#auth-password").value;
     const path = state.authMode === "register" ? "/auth/register" : "/auth/login";
+    const credentials = {email, password};
+    if (state.authMode === "register") credentials.display_name = $("#auth-display-name").value.trim();
     const submit = $("#auth-submit");
     submit.disabled = true;
     submit.textContent = "Connecting…";
     try {
-      const response = await api(path, {method: "POST", body: JSON.stringify({email, password})});
+      const response = await api(path, {method: "POST", body: JSON.stringify(credentials)});
       state.token = response.access_token;
       state.user = response.user;
       localStorage.setItem("signal.access_token", state.token);
@@ -993,6 +1000,14 @@
         $("#sidebar").classList.toggle("open");
         return;
       }
+      if (event.target.closest("#theme-toggle")) {
+        applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+        return;
+      }
+      if (event.target.closest("#text-size-toggle")) {
+        applyTextSize(document.documentElement.dataset.textSize === "large" ? "standard" : "large");
+        return;
+      }
       if (event.target.closest("#refresh-button")) return refreshAll();
       if (event.target.closest("#top-login-button") || event.target.closest("#account-button")) {
         if (state.user) return clearSession();
@@ -1067,7 +1082,34 @@
     });
   }
 
+
+  function applyTheme(theme) {
+    const selected = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = selected;
+    localStorage.setItem("signal.theme", selected);
+    const button = $("#theme-toggle");
+    if (button) {
+      button.textContent = selected === "dark" ? "☼" : "☾";
+      button.setAttribute("aria-label", selected === "dark" ? "Switch to light theme" : "Switch to dark theme");
+      button.title = selected === "dark" ? "Switch to light theme" : "Switch to dark theme";
+    }
+  }
+
+  function applyTextSize(size) {
+    const selected = size === "large" ? "large" : "standard";
+    document.documentElement.dataset.textSize = selected;
+    localStorage.setItem("signal.textSize", selected);
+    const button = $("#text-size-toggle");
+    if (button) {
+      button.textContent = selected === "large" ? "A−" : "A+";
+      button.setAttribute("aria-label", selected === "large" ? "Use standard text size" : "Increase text size");
+      button.title = selected === "large" ? "Use standard text size" : "Increase text size";
+    }
+  }
+
   async function initialize() {
+    applyTheme(localStorage.getItem("signal.theme") || "dark");
+    applyTextSize(localStorage.getItem("signal.textSize") || "standard");
     $("#today-label").textContent = new Intl.DateTimeFormat(undefined, {weekday: "short", month: "short", day: "numeric"}).format(new Date()).toUpperCase();
     bindEvents();
     if (state.token) {

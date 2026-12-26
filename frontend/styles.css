@@ -378,3 +378,157 @@ h1 em { font-style: normal; color: #a594ff; }
 @media (max-width: 760px) {
   .ops-metric-grid, .ops-source-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+/* Product accessibility: larger default type and user-controlled display preferences. */
+body { font-size: 15px; }
+.nav-item { font-size: 13px; }
+.health-row, .health-state { font-size: 11px; }
+.health-foot { font-size: 11px; line-height: 1.5; }
+.user-chip-copy strong { font-size: 12px; }
+.user-chip-copy small { font-size: 10px; }
+.breadcrumb, .api-status { font-size: 12px; }
+.page-subtitle { font-size: 14px; line-height: 1.65; }
+.button, .top-login-button, .text-button { font-size: 12px; }
+.metric-bottom { font-size: 11px; }
+.panel-heading p { font-size: 12px; }
+.bar-label { font-size: 12px; }
+.chart-foot, .results-meta { font-size: 10px; }
+.search-box input, .select-control { font-size: 13px; }
+.technology-card p, .recommendation-reason { font-size: 13px; line-height: 1.6; }
+.field input, .field select, .field textarea { font-size: 14px; }
+.field > span { font-size: 11px; }
+.auth-empty p, .empty-state p, .empty-inline { font-size: 12px; line-height: 1.55; }
+.form-message, .auth-password-hint, .modal-copy { font-size: 12px; line-height: 1.5; }
+.recommendation-status { margin: 0 0 13px; padding: 11px 13px; border: 1px solid var(--border-strong); border-radius: 10px; color: var(--muted); background: var(--panel); font-size: 13px; }
+.preference-button { min-width: 36px; width: auto; padding: 0 8px; font-size: 13px; font-weight: 650; }
+#auth-display-name-field.hidden { display: none !important; }
+
+html[data-text-size="large"] body { font-size: 17px; }
+html[data-text-size="large"] .nav-item,
+html[data-text-size="large"] .button,
+html[data-text-size="large"] .top-login-button,
+html[data-text-size="large"] .text-button,
+html[data-text-size="large"] .search-box input,
+html[data-text-size="large"] .select-control,
+html[data-text-size="large"] .field input,
+html[data-text-size="large"] .field select,
+html[data-text-size="large"] .field textarea,
+html[data-text-size="large"] .technology-card p,
+html[data-text-size="large"] .recommendation-reason,
+html[data-text-size="large"] .page-subtitle,
+html[data-text-size="large"] .empty-inline,
+html[data-text-size="large"] .auth-empty p { font-size: 15px; }
+html[data-text-size="large"] .health-row,
+html[data-text-size="large"] .health-state,
+html[data-text-size="large"] .health-foot,
+html[data-text-size="large"] .user-chip-copy small,
+html[data-text-size="large"] .chart-foot,
+html[data-text-size="large"] .results-meta,
+html[data-text-size="large"] .field > span { font-size: 12px; }
+
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="light"] {
+  --bg: #f3f5fb;
+  --bg-soft: #e9edf7;
+  --sidebar: #ffffff;
+  --panel: #ffffff;
+  --panel-raised: #f8f9fd;
+  --panel-hover: #eef1f8;
+  --border: rgba(35, 45, 75, .12);
+  --border-strong: rgba(35, 45, 75, .2);
+  --text: #1d2435;
+  --muted: #59647c;
+  --muted-2: #727d94;
+  --purple-soft: rgba(117, 91, 220, .1);
+  --shadow: 0 16px 42px rgba(35, 45, 75, .09);
+}
+html[data-theme="light"] body { background: var(--bg); color: var(--text); }
+html[data-theme="light"] .sidebar,
+html[data-theme="light"] .topbar { background: rgba(255,255,255,.96); }
+html[data-theme="light"] .source-health-card,
+html[data-theme="light"] .panel,
+html[data-theme="light"] .metric-card,
+html[data-theme="light"] .technology-card,
+html[data-theme="light"] .focus-item,
+html[data-theme="light"] .recent-card,
+html[data-theme="light"] .evidence-item,
+html[data-theme="light"] .detail-stat,
+html[data-theme="light"] .history-mini,
+html[data-theme="light"] .search-box,
+html[data-theme="light"] .select-control,
+html[data-theme="light"] .recommendation-status {
+  background: #ffffff;
+  color: #20283a;
+  border-color: rgba(35,45,75,.13);
+  box-shadow: 0 8px 26px rgba(35,45,75,.045);
+}
+html[data-theme="light"] .focus-panel,
+html[data-theme="light"] .metric-primary,
+html[data-theme="light"] .technology-card,
+html[data-theme="light"] .panel { background: #ffffff; }
+html[data-theme="light"] .nav-item { color: #58627a; }
+html[data-theme="light"] .nav-item:hover { color: #33265f; background: #f0effa; }
+html[data-theme="light"] .nav-item.active { color: #4d3b90; background: #f0edff; border-color: rgba(117,91,220,.2); }
+html[data-theme="light"] .brand-copy small,
+html[data-theme="light"] .sidebar-label,
+html[data-theme="light"] .breadcrumb,
+html[data-theme="light"] .eyebrow-muted,
+html[data-theme="light"] .health-row,
+html[data-theme="light"] .health-state,
+html[data-theme="light"] .health-foot,
+html[data-theme="light"] .metric-bottom,
+html[data-theme="light"] .page-subtitle,
+html[data-theme="light"] .panel-heading p,
+html[data-theme="light"] .bar-label,
+html[data-theme="light"] .chart-foot,
+html[data-theme="light"] .results-meta,
+html[data-theme="light"] .technology-card p,
+html[data-theme="light"] .tech-card-foot,
+html[data-theme="light"] .empty-inline,
+html[data-theme="light"] .timeline-copy p,
+html[data-theme="light"] .feedback-rule p,
+html[data-theme="light"] .field > span,
+html[data-theme="light"] .modal-copy,
+html[data-theme="light"] .detail-header p,
+html[data-theme="light"] .evidence-item p,
+html[data-theme="light"] .evidence-meta,
+html[data-theme="light"] .operation-copy p,
+html[data-theme="light"] .operation-copy small,
+html[data-theme="light"] .candidate-row p,
+html[data-theme="light"] .candidate-meta { color: #626d85; }
+html[data-theme="light"] .panel-heading h2,
+html[data-theme="light"] .recent-card strong,
+html[data-theme="light"] .focus-item strong,
+html[data-theme="light"] .recommendation-card h3,
+html[data-theme="light"] .technology-card h3,
+html[data-theme="light"] .timeline-copy strong,
+html[data-theme="light"] .feedback-rule strong,
+html[data-theme="light"] .detail-stat strong,
+html[data-theme="light"] .operation-title strong,
+html[data-theme="light"] .candidate-row h3,
+html[data-theme="light"] .user-chip-copy strong { color: #20283a; }
+html[data-theme="light"] .top-login-button { color: #4e3b91; background: #f0edff; }
+html[data-theme="light"] .icon-button { color: #525d76; background: #f5f6fb; border-color: rgba(35,45,75,.15); }
+html[data-theme="light"] .search-box input,
+html[data-theme="light"] .select-control,
+html[data-theme="light"] .field input,
+html[data-theme="light"] .field select,
+html[data-theme="light"] .field textarea { color: #20283a; }
+html[data-theme="light"] .field input,
+html[data-theme="light"] .field select,
+html[data-theme="light"] .field textarea { background: #ffffff; border-color: rgba(35,45,75,.2); }
+html[data-theme="light"] .auth-modal { background: #ffffff; border-color: rgba(117,91,220,.22); }
+html[data-theme="light"] .auth-switch { background: #f1f2f8; }
+html[data-theme="light"] .auth-switch button { color: #667089; }
+html[data-theme="light"] .auth-switch button.active { color: #4d3b90; background: #e9e4ff; }
+html[data-theme="light"] .modal-footnote { color: #68738a; }
+html[data-theme="light"] .modal-backdrop { background: rgba(35,43,65,.32); }
+html[data-theme="light"] .toast { color: #20283a; background: #ffffff; border-color: rgba(35,45,75,.18); }
+html[data-theme="light"] .bar-track { background: #e4e8f1; }
+html[data-theme="light"] .timeline-node { background: #ffffff; }
+html[data-theme="light"] .detail-stat small { color: #68738a; }
+html[data-theme="light"] .app-footer,
+html[data-theme="light"] .footer-tagline { color: #68738a; }
+html[data-theme="light"] .operation-row,
+html[data-theme="light"] .feedback-rule,
+html[data-theme="light"] .skill-row { border-color: rgba(35,45,75,.12); }

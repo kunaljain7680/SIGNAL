@@ -64,7 +64,9 @@
         <div class="breadcrumb"><span>Workspace</span><span class="crumb-separator">/</span><strong id="page-breadcrumb">Overview</strong></div>
         <div class="topbar-actions">
           <div class="api-status" id="api-status"><span class="pulse-dot"></span><span>Connecting</span></div>
-          <button class="icon-button" id="refresh-button" aria-label="Refresh data" title="Refresh data">↻</button>
+          <button class="icon-button" id="refresh-button" aria-label="Reload saved data" title="Reload saved dashboard data">↻</button>
+          <button class="icon-button preference-button" id="text-size-toggle" aria-label="Increase text size" title="Increase text size">A+</button>
+          <button class="icon-button preference-button" id="theme-toggle" aria-label="Switch to light theme" title="Switch theme">☼</button>
           <button class="top-login-button" id="top-login-button">Sign in <span>↗</span></button>
         </div>
       </header>
@@ -247,6 +249,7 @@
       <p class="modal-copy">Create an account to save your career profile, skill graph and recommendations.</p>
       <div class="auth-switch"><button class="active" data-auth-mode="login">Sign in</button><button data-auth-mode="register">Create account</button></div>
       <form id="auth-form" class="form-grid">
+        <label class="field full hidden" id="auth-display-name-field"><span>DISPLAY NAME</span><input id="auth-display-name" type="text" autocomplete="name" minlength="2" maxlength="80" placeholder="How should we address you?"></label>
         <label class="field full"><span>EMAIL</span><input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
         <label class="field full"><span>PASSWORD</span><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters"></label>
         <p class="auth-password-hint full" id="auth-password-hint">Use your account password to continue.</p>
