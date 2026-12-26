@@ -108,3 +108,5 @@ cd F:\SIGNAL
 $env:PYTHONPATH = "$PWD\backend"
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
+
+The checked-in schedules are source ingestion every six hours and the persisted analysis/recommendation pipeline nightly. Both respect source checkpoints, minimum-run intervals and per-user job idempotency.
