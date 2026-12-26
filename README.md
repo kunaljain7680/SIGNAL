@@ -64,6 +64,30 @@ Replace `FastAPI` with an exact `canonical_name` from the seeded catalogue to ru
 
 The API enables CORS only for the two local dashboard origins used above (`127.0.0.1:5500` and `localhost:5500`).
 
+## Run the analysis pipeline
+
+After sources have been ingested, run the idempotent analysis stages from the backend directory:
+
+```powershell
+cd F:\SIGNAL\backend
+.\venv\Scripts\Activate.ps1
+python scripts/run_signal_pipeline.py
+```
+
+The pipeline normalizes persisted HN, GitHub and Remotive events, performs exact-alias / pg_trgm resolution, queues ambiguous mentions for optional LLM classification, generates missing embeddings when GEMINI_API_KEY is set, clusters corroborating evidence, and writes deterministic signal_v1 snapshots.
+
+To also attempt due source ingestion before analysis:
+
+```powershell
+python scripts/run_signal_pipeline.py --ingest
+```
+
+AI provider keys are optional. Without them, LLM classification and embedding generation are skipped; no placeholder vectors or classifications are written. The first-run LLM model defaults are Gemini gemini-3.8-flash and Groq openai/gpt-oss-120b. Configure provider accounts for their free tier only.
+
+Technology-candidate review is disabled until SIGNAL_ADMIN_TOKEN is configured. Send it in the X-SIGNAL-ADMIN-TOKEN header to the protected /technology-candidates/ endpoints. The LLM only proposes classifications; human review is required before a taxonomy change.
+
+The multi-source trend engine reads corroborated evidence_clusters plus structured GitHub repository snapshot deltas. Its snapshots use signal_v1; the original Phase 1 hn_v0 snapshots and scoring path remain unchanged.
+
 ## Run tests
 
 ```powershell
