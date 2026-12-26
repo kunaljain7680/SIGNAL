@@ -59,11 +59,7 @@ class TestCandidateClassification(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary.skipped_no_provider, 0)
         db.commit.assert_awaited_once()
 
-        candidate_insert = next(
-            call.args[0]
-            for call in db.scalar.await_args_list
-            if call.args
-        ) if db.scalar.await_args_list else None
+        candidate_insert = db.scalar.await_args_list[-1].args[0]
         self.assertIsNotNone(candidate_insert)
         sql = str(candidate_insert.compile()).lower()
         self.assertIn("technology_candidates", sql)
