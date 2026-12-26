@@ -76,8 +76,14 @@ async def update_profile(
         await db.flush()
 
     values = request.model_dump(exclude_unset=True)
+    for field in ("experience_level", "target_domains", "interests"):
+        if field in values and values[field] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"{field} cannot be null.",
+            )
     for field in ("target_domains", "interests"):
-        if field in values and values[field] is not None:
+        if field in values:
             values[field] = _clean_tags(values[field])
     if "career_goal" in values and values["career_goal"] is not None:
         values["career_goal"] = values["career_goal"].strip() or None

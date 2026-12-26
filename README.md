@@ -64,6 +64,18 @@ Replace `FastAPI` with an exact `canonical_name` from the seeded catalogue to ru
 
 The API enables CORS only for the two local dashboard origins used above (`127.0.0.1:5500` and `localhost:5500`).
 
+## Account setup
+
+Before registering a user, generate a unique JWT signing secret and store it only in the repository-root `.env` file:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Set the printed value as `JWT_SECRET_KEY` in `.env`. Do not commit it or paste it into source files. Restart the API after updating `.env`.
+
+Register with `POST /auth/register`, then send the returned bearer token as `Authorization: Bearer <access_token>` to the `/me/*` and `/recommendations/*` endpoints. Tokens expire after the configured `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`.
+
 ## Run the analysis pipeline
 
 After sources have been ingested, run the idempotent analysis stages from the backend directory:

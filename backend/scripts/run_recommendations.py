@@ -1,8 +1,6 @@
 """Generate deterministic persisted recommendations for active SIGNAL users."""
 
-import argparse
 import asyncio
-from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
@@ -17,7 +15,7 @@ from app.models.user import User
 from app.services.recommendation_engine import generate_user_recommendations
 
 
-async def _run(batch_size: int) -> int:
+async def _run() -> int:
     async with AsyncSessionLocal() as db:
         user_ids = list(
             await db.scalars(
@@ -41,16 +39,5 @@ async def _run(batch_size: int) -> int:
     return 0
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Persist today's deterministic SIGNAL recommendations."
-    )
-    parser.add_argument("--batch-size", type=int, default=500)
-    args = parser.parse_args()
-    if args.batch_size < 1:
-        raise SystemExit("--batch-size must be positive.")
-    return asyncio.run(_run(args.batch_size))
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(asyncio.run(_run()))
