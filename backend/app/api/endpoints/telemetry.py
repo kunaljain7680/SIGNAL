@@ -58,7 +58,7 @@ async def record_telemetry(
     # still recalculated in the separate batch, never on this request path.
     if request.event_type in {"marked_learning", "completed_learning"}:
         skill_status = (
-            "pending" if request.event_type == "marked_learning" else "mastered"
+            "pending" if request.event_type == "marked_learning" else "current"
         )
         completed_at = (
             datetime.now(timezone.utc)
