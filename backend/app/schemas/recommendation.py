@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class RecommendationResponse(BaseModel):
@@ -30,6 +30,7 @@ class RecommendationHistoryResponse(BaseModel):
     changed_at: datetime
 
 class RecommendationJobStatusResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     recommendation_date: date
     status: str

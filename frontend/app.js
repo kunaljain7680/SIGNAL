@@ -141,6 +141,7 @@
       state.profile = null;
       state.skills = [];
       state.recommendations = [];
+      state.recommendationJob = null;
       state.history = [];
       updateAccount();
       return;
@@ -460,7 +461,11 @@
       '<button class="action-button" data-telemetry="completed_learning" data-tech="' + escapeHtml(item.technology_id) + '">Complete learning</button>' +
       '<button class="action-button" data-telemetry="ignored" data-tech="' + escapeHtml(item.technology_id) + '">Ignore</button>' +
       "</div></article>"
-    ).join("") : '<div class="empty-inline">No recommendations in this category. Run the recommendation worker after the latest signal calculation.</div>';
+    ).join("") : '<div class="empty-inline">' +
+      (job && ["PENDING", "RUNNING", "RETRYING"].includes(job.status)
+        ? "Your latest profile changes are being processed. Recommendations will appear here when the job completes."
+        : "No recommendations are available in this category yet.") +
+      "</div>";
     $("#history-preview").innerHTML = state.history.slice(0, 4).map(renderHistoryRow).join("") || '<div class="empty-inline">No category changes recorded yet.</div>';
   }
 

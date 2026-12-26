@@ -55,10 +55,7 @@ async def get_profile(
     if profile is None:
         profile = CareerProfile(user_id=user.id)
         db.add(profile)
-        recommendation_date, should_run = await enqueue_recommendation_job(db, user.id)
-    await db.commit()
-    if should_run:
-        background_tasks.add_task(run_recommendation_job, user.id, recommendation_date=recommendation_date)
+        await db.commit()
         await db.refresh(profile)
     return profile
 
@@ -271,4 +268,7 @@ async def delete_skill(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Skill was not found in this user profile.",
         )
+    recommendation_date, should_run = await enqueue_recommendation_job(db, user.id)
     await db.commit()
+    if should_run:
+        background_tasks.add_task(run_recommendation_job, user.id, recommendation_date=recommendation_date)
