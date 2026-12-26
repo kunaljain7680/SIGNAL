@@ -131,7 +131,7 @@ class TestGitHubEventNormalization(unittest.TestCase):
                 "html_url": "https://github.com/python/cpython/releases/44",
             },
         )
-        normalized = normalize_github_event(event, self.technology_id)
+        normalized = normalize_github_event(event, self.technology_id, "Python")
         self.assertIsNotNone(normalized)
         self.assertEqual(normalized.event_type, "release_announcement")
         self.assertIn("Python 3.15.0", normalized.summary_text)
@@ -146,7 +146,7 @@ class TestGitHubEventNormalization(unittest.TestCase):
             "topic:python:2026-11-25",
             {"topic": "python", "total_count": 12345},
         )
-        normalized = normalize_github_event(event, self.technology_id)
+        normalized = normalize_github_event(event, self.technology_id, "Python")
         self.assertIsNotNone(normalized)
         self.assertEqual(normalized.event_type, "topic_repository_count")
         self.assertIn("12345 repositories", normalized.summary_text)
@@ -166,7 +166,7 @@ class TestGitHubEventNormalization(unittest.TestCase):
         for event in invalid:
             with self.subTest(native_id=event.source_native_id):
                 self.assertIsNone(
-                    normalize_github_event(event, self.technology_id)
+                    normalize_github_event(event, self.technology_id, "Python")
                 )
 
 
