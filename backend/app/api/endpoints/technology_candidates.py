@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
+from app.api.dependencies.admin import require_admin_token
 from app.core.database import get_db
 from app.models.technology_candidate import TechnologyCandidate
 from app.schemas.technology_candidate import (
@@ -20,25 +19,6 @@ from app.services.candidate_review import review_technology_candidate
 
 
 router = APIRouter()
-
-
-async def require_admin_token(
-    supplied_token: str | None = Header(default=None, alias="X-SIGNAL-ADMIN-TOKEN"),
-) -> None:
-    configured_token = settings.SIGNAL_ADMIN_TOKEN
-    if not configured_token:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Candidate review is disabled until SIGNAL_ADMIN_TOKEN is configured.",
-        )
-    if not supplied_token or not secrets.compare_digest(
-        supplied_token,
-        configured_token,
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="A valid SIGNAL admin token is required.",
-        )
 
 
 @router.get(
