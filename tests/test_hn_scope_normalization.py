@@ -26,8 +26,8 @@ class TestHNScopedNormalization(unittest.IsolatedAsyncioTestCase):
         # The SQL query orders rows by recorded_at, then scope_key. The same
         # event therefore appears first with the technology discovered first.
         selection_result.all.return_value = [
-            (source_event, first_technology_id),
-            (source_event, later_technology_id),
+            (source_event, first_technology_id, "FastAPI"),
+            (source_event, later_technology_id, "Python"),
         ]
         insert_result = MagicMock()
         insert_result.rowcount = 1
@@ -63,6 +63,7 @@ class TestHNScopedNormalization(unittest.IsolatedAsyncioTestCase):
         self.assertIn(source_event_id, insert_params.values())
         self.assertIn(first_technology_id, insert_params.values())
         self.assertIn("discussion_mention", insert_params.values())
+        self.assertIn("FastAPI", insert_params.values())
 
     async def test_large_pending_set_is_inserted_in_bounded_batches(self) -> None:
         mock_db = AsyncMock()
@@ -77,7 +78,7 @@ class TestHNScopedNormalization(unittest.IsolatedAsyncioTestCase):
                 "created_at": "2026-11-25T12:00:00Z",
                 "url": "https://example.com/story",
             }
-            source_events.append((source_event, technology_id))
+            source_events.append((source_event, technology_id, "FastAPI"))
 
         selection_result = MagicMock()
         selection_result.all.return_value = source_events
@@ -134,8 +135,8 @@ class TestHNScopedNormalization(unittest.IsolatedAsyncioTestCase):
 
         selection_result = MagicMock()
         selection_result.all.return_value = [
-            (source_event, uuid.uuid4()),
-            (source_event, uuid.uuid4()),
+            (source_event, uuid.uuid4(), "FastAPI"),
+            (source_event, uuid.uuid4(), "Python"),
         ]
         mock_db.execute.return_value = selection_result
 
