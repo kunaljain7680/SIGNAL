@@ -11,6 +11,8 @@ from app.models.technology_candidate import TechnologyCandidate
 from app.models.technology_relationship import TechnologyRelationship
 from app.models.evidence_cluster import EvidenceCluster
 from app.models.ingestion_run import IngestionRun
+from app.models.ingestion_failure import IngestionFailure
+from app.models.recommendation_job import RecommendationJob
 from app.models.llm_usage import LLMUsage
 from app.models.source import Source
 from app.models.source_event import SourceEvent
@@ -35,5 +37,7 @@ __all__ = [
     "RecommendationHistory",
     "ScoringConfig",
     "IngestionRun",
+    "IngestionFailure",
+    "RecommendationJob",
     "LLMUsage",
 ]
