@@ -12,7 +12,7 @@ SIGNAL is a personalized technology-intelligence platform for software engineers
 - Versioned, reproducible multi-source trend scoring with persisted raw features, component scores, confidence and hype-risk.
 - Separate personal relevance scoring using domains, skill adjacency, learning effort, career goals and delayed feedback affinity.
 - Per-user recommendation jobs, schema-validated AI explanations, retry/backoff, dead-letter recovery and usage tracking.
-- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback, taxonomy review and an authenticated operations console for run/failure/job recovery.
+- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback, taxonomy review and an authenticated operations console for source health, queues, dead letters, AI usage, recommendation changes and recovery.
 
 ## System flow
 
@@ -144,7 +144,7 @@ Attempt due source ingestion before analysis:
 python scripts/run_signal_pipeline.py --ingest
 ~~~
 
-The pipeline performs source-specific normalization, deterministic entity resolution, optional LLM candidate classification, optional embeddings, evidence clustering, multi-source scoring, telemetry affinity recomputation and per-user recommendation jobs.
+The pipeline performs source-specific normalization, deterministic entity resolution, optional LLM candidate classification, optional embeddings, evidence clustering, multi-source scoring, telemetry affinity recomputation and per-user recommendation jobs. With `--ingest`, the three registered sources run concurrently under a maximum-three bound; each connector still processes its own scopes sequentially.
 
 Useful individual workers:
 
@@ -185,6 +185,7 @@ Signal strength and personal relevance are separate dimensions: a technology can
 | GET/POST /me/skills | Current and learning skills |
 | GET /recommendations/ | Latest saved recommendations |
 | GET /recommendations/history | Category-change history |
+| GET /admin/metrics | Protected 24-hour operations aggregates |
 | POST /me/telemetry and POST /me/feedback | User actions and explicit ratings |
 
 Protected candidate-review and admin operations require X-SIGNAL-ADMIN-TOKEN. Candidate review is disabled until SIGNAL_ADMIN_TOKEN is configured.
@@ -214,6 +215,10 @@ python -m unittest discover -s tests -p "test_*.py" -v
 The SIGNAL tests workflow applies the full Alembic migration chain against PostgreSQL 16 with pgvector, runs the Python test suite including PostgreSQL-backed snapshot-atomicity and 1,000-event concurrent-ingestion acceptance checks, compiles Python files and checks frontend JavaScript/build-script syntax.
 
 The manual database-migration workflow uses the GitHub Actions secret SIGNAL_DATABASE_URL.
+
+API requests are throttled with a process-local sliding window: 120 requests/minute for general API calls and 10/minute for login/register by default. Anonymous requests are keyed by IP; authenticated requests are keyed by verified user ID. `/health` and CORS preflight requests are exempt. This is appropriate for the single-instance free deployment; a multi-instance deployment would require a shared limiter.
+
+The protected Operations page calls `GET /admin/metrics` to show 24-hour source freshness/throughput/failure rate, pending queues, dead letters, AI usage/cost/latency, resolution methods, saved signal snapshots and recommendation category changes.
 
 ## Free-tier deployment
 

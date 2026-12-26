@@ -171,3 +171,11 @@ These deployment and live-provider checks are not claimed complete merely becaus
 - Updated the default Gemini model from the retired 2.5 Flash ID to `gemini-3.8-flash`. Google's model catalogue lists it as active, and the current pricing page lists free input/output on the Free tier. The embedding default remains `gemini-embedding-001`, whose current standard input tier is also listed as free.
 - Updated the optional Groq fallback ID from the shut-down `llama-3.3-70b-versatile` to `openai/gpt-oss-120b`. Groq's current catalogue publishes per-token prices for GPT-OSS 120B, so its API key stays blank by default and the README explicitly warns that configuring it may incur charges. No Groq call occurs without a key.
 - Lifecycle sources checked on 2026-12-26: Google AI Studio model catalogue/pricing and Groq supported-model/deprecation pages. Unit tests verify the model IDs default to the current selected values.
+
+
+### 2026-12-26 — API throttling and operational metrics
+
+- **API throttling:** added a standard-library sliding-window middleware with 120 general requests/minute and 10 login/register requests/minute by default. Anonymous calls use IP keys; authenticated calls use verified JWT subjects. Health and CORS preflight are exempt. The in-memory design is deliberately limited to the single-instance free deployment; multi-instance hosting would need shared state.
+- **Operations API:** added protected `GET /admin/metrics`, calculating a 24-hour read-only aggregate for per-source events/runs/failures/retries/freshness, pending work, DLQ size, AI provider attempts/failures/tokens/estimated cost/latency, resolution methods, signal snapshots and recommendation category changes.
+- **Frontend:** the Operations page now shows those aggregates alongside the existing recovery lists, using escaped values and the same admin token boundary.
+- **Manual pipeline:** `run_signal_pipeline.py --ingest` now starts HN, GitHub and Remotive concurrently under a max-three semaphore, with provider errors isolated per source. The per-connector scope order is unchanged.
