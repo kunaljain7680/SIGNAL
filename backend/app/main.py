@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
 from app.core.database import get_db
-from app.api.endpoints import technologies
+from app.api.endpoints import technologies, technology_candidates
 
 app = FastAPI(title="SIGNAL Foundation API")
 
@@ -34,4 +34,9 @@ app.include_router(
     technologies.router,
     prefix="/technologies",
     tags=["technologies"],
+)
+app.include_router(
+    technology_candidates.router,
+    prefix="/technology-candidates",
+    tags=["technology-candidates"],
 )
