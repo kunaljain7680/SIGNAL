@@ -4,7 +4,7 @@ import sys
 import unittest
 import uuid
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -50,7 +50,18 @@ class TestTelemetryEndpoint(unittest.TestCase):
             status="active",
             canonical_name="FastAPI",
         )
-        self.mock_db.scalar.return_value = technology
+        queued_job = SimpleNamespace(
+            status="COMPLETED",
+            started_at=None,
+            current_step="DONE",
+            retry_count=0,
+            next_retry_at=None,
+            reasoning_payload={},
+            error_message=None,
+            completed_at=datetime(2026, 12, 26, 11, tzinfo=timezone.utc),
+            updated_at=datetime(2026, 12, 26, 11, tzinfo=timezone.utc),
+        )
+        self.mock_db.scalar.side_effect = [technology, queued_job]
         added_events = []
         self.mock_db.add.side_effect = added_events.append
 
@@ -59,27 +70,29 @@ class TestTelemetryEndpoint(unittest.TestCase):
             event.occurred_at = datetime(2026, 12, 26, 12, tzinfo=timezone.utc)
 
         self.mock_db.refresh.side_effect = refresh
-        self.mock_db.scalar.return_value = technology
-
-        response = self.client.post(
-            "/me/telemetry",
-            json={
-                "technology_id": str(self.technology_id),
-                "event_type": "completed_learning",
-            },
-        )
+        with patch("app.api.endpoints.telemetry.run_recommendation_job", new_callable=AsyncMock) as worker:
+            response = self.client.post(
+                "/me/telemetry",
+                json={
+                    "technology_id": str(self.technology_id),
+                    "event_type": "completed_learning",
+                },
+            )
+        worker.assert_awaited_once()
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["event_type"], "completed_learning")
         self.assertEqual(len(added_events), 1)
         self.assertEqual(added_events[0].event_type, "completed_learning")
-        self.mock_db.execute.assert_awaited_once()
+        self.assertEqual(self.mock_db.execute.await_count, 2)
 
-        statement = self.mock_db.execute.await_args.args[0]
+        statement = self.mock_db.execute.await_args_list[0].args[0]
         compiled = statement.compile(dialect=postgresql.dialect())
         self.assertIn("current", compiled.params.values())
         self.assertIn(self.user.id, compiled.params.values())
         self.assertIn(self.technology_id, compiled.params.values())
+        queued_statement = self.mock_db.execute.await_args_list[1].args[0]
+        self.assertIn("recommendation_jobs", str(queued_statement.compile()).lower())
         self.mock_db.commit.assert_awaited_once()
 
 
