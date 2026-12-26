@@ -50,6 +50,23 @@ def upgrade() -> None:
         nullable=False,
     )
 
+    op.add_column(
+        "normalized_events",
+        sa.Column("resolution_confidence", sa.Float(), nullable=True),
+    )
+    op.add_column(
+        "normalized_events",
+        sa.Column("resolution_method", sa.Text(), nullable=True),
+    )
+    op.execute(
+        """
+        UPDATE normalized_events
+        SET resolution_confidence = 1.0,
+            resolution_method = 'legacy_resolved'
+        WHERE resolved_technology_id IS NOT NULL
+        """
+    )
+
     # Keep the DDL explicit so migrations also work when Alembic is run against
     # a PostgreSQL server with the pgvector extension installed.
     op.execute(
@@ -327,6 +344,8 @@ def downgrade() -> None:
     op.drop_table("evidence_clusters")
     op.execute("ALTER TABLE normalized_events DROP COLUMN summary_embedding")
     op.execute("ALTER TABLE technologies DROP COLUMN description_embedding")
+    op.drop_column("normalized_events", "resolution_method")
+    op.drop_column("normalized_events", "resolution_confidence")
     op.drop_column("normalized_events", "technology_mention_text")
     op.alter_column(
         "normalized_events",

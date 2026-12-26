@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Text, text
+from sqlalchemy import DateTime, Float, ForeignKey, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,6 +32,11 @@ class NormalizedEvent(Base):
         ForeignKey("technologies.id"),
         nullable=True,
     )
+    resolution_confidence: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+    )
+    resolution_method: Mapped[str | None] = mapped_column(Text, nullable=True)
     event_type: Mapped[str] = mapped_column(
         Text,
         nullable=False,
