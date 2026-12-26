@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 SCHEDULER_POLL_INTERVAL_SECONDS = 60
 MAX_CONCURRENT_SOURCE_RUNS = 3
+STALE_INGESTION_RUN_MINUTES = 20
 
 
 def _utcnow() -> datetime:
@@ -204,6 +205,67 @@ async def _record_scheduler_failure(
     )
 
 
+async def reap_stale_ingestion_runs(
+    *,
+    session_factory: async_sessionmaker[AsyncSession] = AsyncSessionLocal,
+    now: datetime | None = None,
+) -> int:
+    """Mark abandoned in-progress runs failed so they cannot remain stuck forever."""
+    current_time = _as_utc(now or _utcnow(), "Stale-run reaper clock")
+    cutoff = current_time - __import__("datetime").timedelta(
+        minutes=STALE_INGESTION_RUN_MINUTES
+    )
+    async with session_factory() as session:
+        async with session.begin():
+            stale_runs = list(
+                await session.scalars(
+                    select(IngestionRun)
+                    .where(
+                        IngestionRun.status.in_(("PENDING", "FETCHING", "RETRYING")),
+                        IngestionRun.started_at < cutoff,
+                    )
+                    .order_by(IngestionRun.started_at.asc(), IngestionRun.id.asc())
+                    .with_for_update(skip_locked=True)
+                )
+            )
+            affected_source_ids = set()
+            for run in stale_runs:
+                run.status = "FAILED"
+                run.current_step = "FAILED"
+                run.completed_at = current_time
+                run.next_retry_at = None
+                run.error_message = (
+                    "Run was marked FAILED by the stale-run reaper because "
+                    f"it remained in progress for more than "
+                    f"{STALE_INGESTION_RUN_MINUTES} minutes."
+                )
+                affected_source_ids.add(run.source_id)
+
+            for source_id in affected_source_ids:
+                source = await session.get(Source, source_id)
+                if source is None:
+                    continue
+                recent_statuses = list(
+                    await session.scalars(
+                        select(IngestionRun.status)
+                        .where(IngestionRun.source_id == source_id)
+                        .order_by(
+                            IngestionRun.started_at.desc(),
+                            IngestionRun.id.desc(),
+                        )
+                        .limit(2)
+                    )
+                )
+                source.health_status = health_from_recent_statuses(recent_statuses)
+
+    if stale_runs:
+        logger.warning(
+            "Stale-run reaper finalized %d abandoned ingestion run(s).",
+            len(stale_runs),
+        )
+    return len(stale_runs)
+
+
 async def run_due_sources_once(
     *,
     session_factory: async_sessionmaker[AsyncSession] = AsyncSessionLocal,
@@ -211,6 +273,10 @@ async def run_due_sources_once(
 ) -> None:
     """Run every due registered source sequentially, isolating each source failure."""
     now = _as_utc(now_factory(), "Scheduler clock")
+    await reap_stale_ingestion_runs(
+        session_factory=session_factory,
+        now=now,
+    )
     due_connectors = await _get_due_connector_names(now, session_factory)
 
     semaphore = asyncio.Semaphore(MAX_CONCURRENT_SOURCE_RUNS)
