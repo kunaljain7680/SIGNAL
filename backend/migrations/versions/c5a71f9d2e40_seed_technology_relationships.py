@@ -21,82 +21,82 @@ def upgrade() -> None:
     statement = sa.text(
         """
         INSERT INTO technology_relationships (technology_id_a, technology_id_b, relationship_type, strength)
-        SELECT a.id, b.id, :type_0, :strength_0
+        SELECT a.id, b.id, :type_0, CAST(:strength_0 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_0
         WHERE a.slug = :slug_a_0
 UNION ALL
-SELECT a.id, b.id, :type_1, :strength_1
+SELECT a.id, b.id, :type_1, CAST(:strength_1 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_1
         WHERE a.slug = :slug_a_1
 UNION ALL
-SELECT a.id, b.id, :type_2, :strength_2
+SELECT a.id, b.id, :type_2, CAST(:strength_2 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_2
         WHERE a.slug = :slug_a_2
 UNION ALL
-SELECT a.id, b.id, :type_3, :strength_3
+SELECT a.id, b.id, :type_3, CAST(:strength_3 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_3
         WHERE a.slug = :slug_a_3
 UNION ALL
-SELECT a.id, b.id, :type_4, :strength_4
+SELECT a.id, b.id, :type_4, CAST(:strength_4 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_4
         WHERE a.slug = :slug_a_4
 UNION ALL
-SELECT a.id, b.id, :type_5, :strength_5
+SELECT a.id, b.id, :type_5, CAST(:strength_5 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_5
         WHERE a.slug = :slug_a_5
 UNION ALL
-SELECT a.id, b.id, :type_6, :strength_6
+SELECT a.id, b.id, :type_6, CAST(:strength_6 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_6
         WHERE a.slug = :slug_a_6
 UNION ALL
-SELECT a.id, b.id, :type_7, :strength_7
+SELECT a.id, b.id, :type_7, CAST(:strength_7 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_7
         WHERE a.slug = :slug_a_7
 UNION ALL
-SELECT a.id, b.id, :type_8, :strength_8
+SELECT a.id, b.id, :type_8, CAST(:strength_8 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_8
         WHERE a.slug = :slug_a_8
 UNION ALL
-SELECT a.id, b.id, :type_9, :strength_9
+SELECT a.id, b.id, :type_9, CAST(:strength_9 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_9
         WHERE a.slug = :slug_a_9
 UNION ALL
-SELECT a.id, b.id, :type_10, :strength_10
+SELECT a.id, b.id, :type_10, CAST(:strength_10 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_10
         WHERE a.slug = :slug_a_10
 UNION ALL
-SELECT a.id, b.id, :type_11, :strength_11
+SELECT a.id, b.id, :type_11, CAST(:strength_11 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_11
         WHERE a.slug = :slug_a_11
 UNION ALL
-SELECT a.id, b.id, :type_12, :strength_12
+SELECT a.id, b.id, :type_12, CAST(:strength_12 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_12
         WHERE a.slug = :slug_a_12
 UNION ALL
-SELECT a.id, b.id, :type_13, :strength_13
+SELECT a.id, b.id, :type_13, CAST(:strength_13 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_13
         WHERE a.slug = :slug_a_13
 UNION ALL
-SELECT a.id, b.id, :type_14, :strength_14
+SELECT a.id, b.id, :type_14, CAST(:strength_14 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_14
         WHERE a.slug = :slug_a_14
 UNION ALL
-SELECT a.id, b.id, :type_15, :strength_15
+SELECT a.id, b.id, :type_15, CAST(:strength_15 AS DOUBLE PRECISION)
         FROM technologies AS a
         JOIN technologies AS b ON b.slug = :slug_b_15
         WHERE a.slug = :slug_a_15

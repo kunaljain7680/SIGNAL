@@ -16,6 +16,7 @@ class TestTechnologyRelationshipSeedMigration(unittest.TestCase):
     def test_curated_adjacency_edges_are_present_and_idempotent(self):
         source = MIGRATION.read_text(encoding="utf-8")
         self.assertIn("ON CONFLICT DO NOTHING", source)
+        self.assertEqual(source.count("CAST(:strength_"), 16)
         self.assertIn("technology_relationships", source)
         self.assertIn("fastapi", source)
         self.assertIn("pytorch", source)

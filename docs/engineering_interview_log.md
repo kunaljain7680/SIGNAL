@@ -150,3 +150,9 @@ These deployment and live-provider checks are not claimed complete merely becaus
 - **Admin source recovery:** Failed/dead-letter HN and GitHub runs can be retried through the protected admin recovery path without waiting for the ordinary source interval. Remotive deliberately retains its six-hour last-successful-fetch guard; the recovery path does not add a Remotive force-fetch option.
 - **Frontend link boundary:** External evidence URLs are accepted only when the parsed URL scheme is HTTP or HTTPS; raw provider text is HTML-escaped before display.
 - **Local database image:** Docker Compose now uses the PostgreSQL 16 pgvector image required by the vector migration and semantic-clustering stages; database credentials and the user's `.env` are unchanged.
+
+
+### 2026-12-26 — Alembic relationship seed parameter typing
+
+- The PostgreSQL migration for curated technology relationships used SQLAlchemy `text()` bind parameters for floating-point strengths without explicit SQL types. asyncpg inferred the strength placeholders as text in the UNION query, so PostgreSQL rejected insertion into the `double precision` column.
+- Corrected all 16 strength expressions with explicit `CAST(... AS DOUBLE PRECISION)` and added a regression assertion to the migration test. This keeps the manually curated adjacency data unchanged while making the migration's parameter type unambiguous.
