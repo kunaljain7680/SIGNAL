@@ -154,7 +154,8 @@ def normalize_github_event(
             summary_parts.append(description)
         event_type = "repository_snapshot"
         summary_text = " — ".join(summary_parts)
-        occurred_at = _parse_datetime(raw.get("updated_at"), fetched_at)
+        # A snapshot records when SIGNAL observed the repository; updated_at stays in the raw payload.
+        occurred_at = _parse_datetime(fetched_at, fetched_at)
         source_url = _optional_text(raw.get("html_url"))
 
     elif native_id.startswith("release:"):
