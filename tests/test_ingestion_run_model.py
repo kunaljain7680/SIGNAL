@@ -19,6 +19,7 @@ class TestIngestionRunModel(unittest.TestCase):
                 "completed_at",
                 "error_message",
                 "retry_count",
+                "next_retry_at",
             },
         )
 
