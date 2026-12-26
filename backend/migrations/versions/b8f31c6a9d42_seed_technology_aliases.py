@@ -81,8 +81,9 @@ def upgrade() -> None:
         ON CONFLICT (alias_text) DO NOTHING
         """
     )
+    connection = op.get_bind()
     for technology_slug, alias_text in ALIASES:
-        op.execute(
+        connection.execute(
             statement,
             {
                 "technology_slug": technology_slug,
