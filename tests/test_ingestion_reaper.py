@@ -34,7 +34,7 @@ class TestStaleIngestionRunReaper(unittest.IsolatedAsyncioTestCase):
         )
         source = SimpleNamespace(health_status="healthy")
 
-        session = AsyncMock()
+        session = MagicMock()
         session.begin.return_value = AsyncContext(None)
         session.scalars = AsyncMock(side_effect=[[run], ["FAILED", "COMPLETED"]])
         session.get = AsyncMock(return_value=source)
@@ -52,7 +52,7 @@ class TestStaleIngestionRunReaper(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.scalars.await_count, 2)
 
     async def test_no_stale_runs_leaves_health_unchanged(self):
-        session = AsyncMock()
+        session = MagicMock()
         session.begin.return_value = AsyncContext(None)
         session.scalars = AsyncMock(return_value=[])
         factory = MagicMock(return_value=AsyncContext(session))
