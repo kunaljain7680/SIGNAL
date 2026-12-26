@@ -3,7 +3,7 @@ import unittest
 import uuid
 from unittest.mock import patch
 
-from app.services.recommendation_engine import RecommendationRunSummary
+from app.workers.recommendation_job_runner import RecommendationJobResult
 from app.workers.recommendation_worker import run_recommendations_for_active_users
 
 
@@ -31,26 +31,24 @@ class TestRecommendationFanout(unittest.IsolatedAsyncioTestCase):
             def __call__(self):
                 return FakeSession(users)
 
-        async def fake_generate(session, user_id):
+        async def fake_run_job(user_id, session_factory, **kwargs):
             nonlocal active, max_active
             active += 1
             max_active = max(max_active, active)
             await asyncio.sleep(0.01)
             active -= 1
             from datetime import date
-            return RecommendationRunSummary(
+            return RecommendationJobResult(
                 user_id=user_id,
                 recommendation_date=date(2026, 12, 26),
-                technologies_examined=2,
+                status="COMPLETED",
                 recommendations_written=2,
                 category_counts={"WATCH": 2},
-                mastered_skipped=0,
-                without_signal_skipped=0,
             )
 
         with patch(
-            "app.workers.recommendation_worker.generate_user_recommendations",
-            side_effect=fake_generate,
+            "app.workers.recommendation_worker.run_recommendation_job",
+            side_effect=fake_run_job,
         ):
             summary = await run_recommendations_for_active_users(
                 session_factory=Factory(),

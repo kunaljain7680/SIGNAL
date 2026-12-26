@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.database import AsyncSessionLocal
 from app.models.user import User
-from app.services.recommendation_engine import generate_user_recommendations
+from app.workers.recommendation_job_runner import run_recommendation_job
 
 
 logger = logging.getLogger(__name__)
@@ -51,9 +51,11 @@ async def run_recommendations_for_active_users(
     async def run_one(user_id) -> dict[str, Any]:
         async with semaphore:
             try:
-                async with session_factory() as session:
-                    result = await generate_user_recommendations(session, user_id)
-                return {"status": "COMPLETED", **asdict(result)}
+                result = await run_recommendation_job(
+                    user_id,
+                    session_factory=session_factory,
+                )
+                return asdict(result)
             except Exception as exc:
                 logger.exception(
                     "Recommendation generation failed for user %s.",
