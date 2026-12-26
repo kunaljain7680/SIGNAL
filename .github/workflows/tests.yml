@@ -1,4 +1,4 @@
-name: SIGNAL tests
+name: SIGNAL tests and migrations
 
 on:
   push:
@@ -13,9 +13,26 @@ permissions:
   contents: read
 
 jobs:
-  unit-tests:
+  unit-tests-and-migrations:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: signal_user
+          POSTGRES_PASSWORD: signal_password
+          POSTGRES_DB: signal_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U signal_user -d signal_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://signal_user:signal_password@127.0.0.1:5432/signal_db
+      PYTHONPATH: backend
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -30,7 +47,9 @@ jobs:
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements.txt
 
+      - name: Apply PostgreSQL migrations
+        working-directory: backend
+        run: alembic upgrade head
+
       - name: Run unit tests
-        env:
-          PYTHONPATH: backend
         run: python -m unittest discover -s tests -p "test_*.py" -v
