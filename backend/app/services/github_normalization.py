@@ -96,7 +96,6 @@ def load_github_scope_technology_map(
                     f"GitHub scope {scope_key!r} maps to multiple technologies."
                 )
             scope_to_slug[scope_key] = slug
-
     return scope_to_slug
 
 
@@ -113,7 +112,6 @@ def _parse_datetime(value: Any, fallback: datetime) -> datetime:
             parsed = fallback
     else:
         parsed = fallback
-
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
@@ -130,11 +128,10 @@ def normalize_github_event(
     technology_id: uuid.UUID,
     technology_mention_text: str,
 ) -> NormalizedEvent | None:
-    """Convert one supported GitHub raw event into a canonical normalized row."""
+    """Convert one supported GitHub raw event into a normalized event."""
     raw = source_event.raw_payload
     if not isinstance(raw, dict):
         return None
-
     native_id = source_event.source_native_id
     fetched_at = source_event.fetched_at
 
@@ -142,7 +139,6 @@ def normalize_github_event(
         full_name = _optional_text(raw.get("full_name"))
         if full_name is None:
             return None
-
         description = _optional_text(raw.get("description"))
         stars = raw.get("stargazers_count")
         forks = raw.get("forks_count")
@@ -151,14 +147,11 @@ def normalize_github_event(
             details.append(f"{stars} stars")
         if isinstance(forks, int) and not isinstance(forks, bool):
             details.append(f"{forks} forks")
-
         summary_parts = [f"GitHub repository snapshot: {full_name}"]
         if details:
-            details_text = ", ".join(details)
-            summary_parts.append(details_text)
+            summary_parts.append(", ".join(details))
         if description:
             summary_parts.append(description)
-
         event_type = "repository_snapshot"
         summary_text = " — ".join(summary_parts)
         occurred_at = _parse_datetime(raw.get("updated_at"), fetched_at)
@@ -171,7 +164,6 @@ def normalize_github_event(
         )
         if release_name is None:
             return None
-
         repository = _optional_text(raw.get("target_commitish"))
         body = _optional_text(raw.get("body"))
         summary_parts = [f"GitHub release: {release_name}"]
@@ -179,7 +171,6 @@ def normalize_github_event(
             summary_parts.append(f"target {repository}")
         if body:
             summary_parts.append(body[:1_000])
-
         event_type = "release_announcement"
         summary_text = " — ".join(summary_parts)
         occurred_at = _parse_datetime(
@@ -198,14 +189,12 @@ def normalize_github_event(
             or count < 0
         ):
             return None
-
         event_type = "topic_repository_count"
         summary_text = (
             f"GitHub topic {topic!r} currently reports {count} repositories."
         )
         occurred_at = _parse_datetime(fetched_at, fetched_at)
         source_url = f"https://github.com/topics/{topic}"
-
     else:
         return None
 
@@ -216,6 +205,8 @@ def normalize_github_event(
         source_event_id=source_event.id,
         technology_mention_text=technology_mention_text.strip(),
         resolved_technology_id=technology_id,
+        resolution_confidence=1.0,
+        resolution_method="discovery_scope",
         event_type=event_type,
         occurred_at=occurred_at,
         summary_text=summary_text,
@@ -223,17 +214,25 @@ def normalize_github_event(
     )
 
 
+def _record(normalized_event: NormalizedEvent) -> dict[str, Any]:
+    return {
+        "source_event_id": normalized_event.source_event_id,
+        "technology_mention_text": normalized_event.technology_mention_text,
+        "resolved_technology_id": normalized_event.resolved_technology_id,
+        "resolution_confidence": normalized_event.resolution_confidence,
+        "resolution_method": normalized_event.resolution_method,
+        "event_type": normalized_event.event_type,
+        "occurred_at": normalized_event.occurred_at,
+        "summary_text": normalized_event.summary_text,
+        "source_url": normalized_event.source_url,
+    }
+
+
 async def normalize_github_scoped_events(
     db: AsyncSession,
     inventory_path: Path = GITHUB_SCOPE_INVENTORY_PATH,
 ) -> int:
-    """Normalize pending GitHub rows using approved, persisted discovery scopes.
-
-    The curated scope association is authoritative deterministic attribution.
-    If a raw event has more than one scope, earliest recorded scope wins, then
-    scope_key provides a stable tie-breaker. Existing normalized rows are not
-    reassigned. Inserts are idempotent and batched.
-    """
+    """Normalize pending GitHub rows from the earliest approved discovery scope."""
     scope_to_slug = load_github_scope_technology_map(inventory_path)
     if not scope_to_slug:
         return 0
@@ -276,51 +275,35 @@ async def normalize_github_scoped_events(
     result = await db.execute(statement)
     scoped_rows = result.all()
 
-    normalized_records: list[dict[str, Any]] = []
+    records = []
     seen_source_event_ids: set[uuid.UUID] = set()
     for source_event, scope_key in scoped_rows:
         if source_event.id in seen_source_event_ids:
             continue
         seen_source_event_ids.add(source_event.id)
-
-        technology_slug = scope_to_slug.get(scope_key)
-        technology_data_for_scope = technology_data.get(technology_slug)
+        technology_data_for_scope = technology_data.get(scope_to_slug.get(scope_key))
         if technology_data_for_scope is None:
             continue
         technology_id, canonical_name = technology_data_for_scope
-
         normalized_event = normalize_github_event(
             source_event,
             technology_id,
             canonical_name,
         )
-        if normalized_event is None:
-            continue
-
-        normalized_records.append(
-            {
-                "source_event_id": normalized_event.source_event_id,
-                "technology_mention_text": normalized_event.technology_mention_text,
-                "resolved_technology_id": normalized_event.resolved_technology_id,
-                "event_type": normalized_event.event_type,
-                "occurred_at": normalized_event.occurred_at,
-                "summary_text": normalized_event.summary_text,
-                "source_url": normalized_event.source_url,
-            }
-        )
-
-    if not normalized_records:
-        return 0
+        if normalized_event is not None:
+            records.append(_record(normalized_event))
 
     inserted_count = 0
-    for start in range(0, len(normalized_records), NORMALIZATION_INSERT_BATCH_SIZE):
-        batch = normalized_records[start : start + NORMALIZATION_INSERT_BATCH_SIZE]
-        insert_statement = insert(NormalizedEvent).values(batch)
-        insert_statement = insert_statement.on_conflict_do_nothing(
+    for start in range(0, len(records), NORMALIZATION_INSERT_BATCH_SIZE):
+        statement = insert(NormalizedEvent).values(
+            records[start : start + NORMALIZATION_INSERT_BATCH_SIZE]
+        )
+        statement = statement.on_conflict_do_nothing(
             index_elements=["source_event_id"]
         )
-        insert_result = await db.execute(insert_statement)
-        inserted_count += max(0, int(insert_result.rowcount or 0))
+        result = await db.execute(statement)
+        inserted_count += max(0, int(result.rowcount or 0))
 
-    await db.commit()
+    if inserted_count:
+        await db.commit()
     return inserted_count
