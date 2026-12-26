@@ -88,8 +88,8 @@ Store it in the repository-root .env as JWT_SECRET_KEY. Never commit that value 
 Optional keys:
 
 - SIGNAL_GITHUB_PAT: authenticated GitHub ingestion.
-- GEMINI_API_KEY: entity classification, embeddings and primary explanation generation.
-- GROQ_API_KEY: LLM fallback.
+- GEMINI_API_KEY: entity classification, embeddings and primary explanation generation. The default model is Gemini 3.8 Flash, which currently has a free API tier.
+- GROQ_API_KEY: optional GPT-OSS 120B fallback. Groq publishes per-token prices for this model, so leave it blank to preserve SIGNAL's strict zero-cost configuration; the deterministic explanation fallback remains available.
 - SIGNAL_ADMIN_TOKEN: protected candidate review and operational recovery.
 
 The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written.

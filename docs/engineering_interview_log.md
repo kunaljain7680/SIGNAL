@@ -164,3 +164,10 @@ These deployment and live-provider checks are not claimed complete merely becaus
 - **Frontend:** stale recommendations now display a visible STALE marker with a tooltip explaining the freshness boundary.
 - **PostgreSQL acceptance:** added a real transaction rollback test that injects a failure during the second signal-snapshot insert and verifies that no partial snapshot batch persists. Added a 1,000-event runner burst executed concurrently with an independent one-event source run; both run records and event counts must complete within the bounded timeout.
 - **CI:** the PostgreSQL acceptance checks are enabled only in the pgvector-backed test workflow via `SIGNAL_RUN_POSTGRES_ACCEPTANCE=1`; they can also be enabled locally against the user's configured test database.
+
+
+### 2026-12-26 — Provider model lifecycle and cost guardrail
+
+- Updated the default Gemini model from the retired 2.5 Flash ID to `gemini-3.8-flash`. Google's model catalogue lists it as active, and the current pricing page lists free input/output on the Free tier. The embedding default remains `gemini-embedding-001`, whose current standard input tier is also listed as free.
+- Updated the optional Groq fallback ID from the shut-down `llama-3.3-70b-versatile` to `openai/gpt-oss-120b`. Groq's current catalogue publishes per-token prices for GPT-OSS 120B, so its API key stays blank by default and the README explicitly warns that configuring it may incur charges. No Groq call occurs without a key.
+- Lifecycle sources checked on 2026-12-26: Google AI Studio model catalogue/pricing and Groq supported-model/deprecation pages. Unit tests verify the model IDs default to the current selected values.

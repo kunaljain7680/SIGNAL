@@ -15,8 +15,8 @@ class Settings(BaseSettings):
     # Optional free-tier AI providers. No network calls are made when keys are absent.
     GEMINI_API_KEY: str | None = None
     GROQ_API_KEY: str | None = None
-    GEMINI_ENTITY_MODEL: str = "gemini-2.5-flash"
-    GROQ_ENTITY_MODEL: str = "llama-3.3-70b-versatile"
+    GEMINI_ENTITY_MODEL: str = "gemini-3.8-flash"
+    GROQ_ENTITY_MODEL: str = "openai/gpt-oss-120b"
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     SIGNAL_ADMIN_TOKEN: str | None = None
     JWT_SECRET_KEY: str | None = None
