@@ -847,9 +847,14 @@
       }
       if (event.target.closest("[data-close-modal]")) return closeModals();
       if (event.target.classList.contains("modal-backdrop")) return closeModals();
+      if (event.target.closest("#personalize-cta")) {
+        if (state.token) return goToPage("profile");
+        return showAuth("register");
+      }
       if (event.target.closest("#focus-signin") || event.target.closest("#recommendation-signin") ||
-          event.target.closest("#profile-signin") || event.target.closest("#activity-signin") ||
-          event.target.closest("#personalize-cta")) return showAuth("login");
+          event.target.closest("#profile-signin") || event.target.closest("#activity-signin")) {
+        return showAuth("login");
+      }
       const techCard = event.target.closest("[data-technology]");
       if (techCard) return openTechnology(techCard.dataset.technology);
       const openTech = event.target.closest("[data-open-tech]");
