@@ -37,6 +37,36 @@ from app.workers.run_once import run_source_once
 logger = logging.getLogger("signal.pipeline")
 
 
+INGESTION_CONNECTORS = ("hn_algolia", "github", "remotive")
+MAX_CONCURRENT_INGESTION_SOURCES = 3
+
+
+async def _ingest_registered_sources(
+    *, max_concurrency: int = MAX_CONCURRENT_INGESTION_SOURCES
+) -> dict[str, Any]:
+    """Run sources concurrently while isolating each provider failure."""
+    if max_concurrency < 1:
+        raise ValueError("max_concurrency must be positive.")
+    semaphore = asyncio.Semaphore(max_concurrency)
+
+    async def run_one(connector_name: str) -> tuple[str, dict[str, Any]]:
+        async with semaphore:
+            try:
+                outcome = await run_source_once(connector_name)
+                return connector_name, asdict(outcome)
+            except Exception as exc:
+                logger.exception("Ingestion failed for %s.", connector_name)
+                return connector_name, {
+                    "status": "ERROR",
+                    "error_type": type(exc).__name__,
+                }
+
+    results = await asyncio.gather(
+        *(run_one(connector_name) for connector_name in INGESTION_CONNECTORS)
+    )
+    return dict(results)
+
+
 async def run_pipeline(
     *,
     include_ingestion: bool = False,
@@ -48,20 +78,7 @@ async def run_pipeline(
     summary: dict[str, Any] = {}
 
     if include_ingestion:
-        ingestion_results = {}
-        for connector_name in ("hn_algolia", "github", "remotive"):
-            try:
-                outcome = await run_source_once(connector_name)
-                ingestion_results[connector_name] = asdict(outcome)
-            except Exception as exc:
-                # One provider failure must not block other sources or already
-                # persisted events from continuing through analysis.
-                logger.exception("Ingestion failed for %s.", connector_name)
-                ingestion_results[connector_name] = {
-                    "status": "ERROR",
-                    "error_type": type(exc).__name__,
-                }
-        summary["ingestion"] = ingestion_results
+        summary["ingestion"] = await _ingest_registered_sources()
 
     async with AsyncSessionLocal() as db:
         summary["hn_normalized_inserted"] = await normalize_hn_scoped_events(db)

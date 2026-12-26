@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.cors import normalize_cors_origins
+from app.core.rate_limit import RateLimitMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
@@ -9,6 +10,8 @@ from app.core.database import get_db
 from app.api.endpoints import technologies, technology_candidates, auth, profile, recommendations, admin, telemetry, sources
 
 app = FastAPI(title="SIGNAL Foundation API")
+
+app.add_middleware(RateLimitMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
