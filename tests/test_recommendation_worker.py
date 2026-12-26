@@ -20,6 +20,9 @@ class FakeSession:
     async def scalars(self, statement):
         return self.users
 
+    async def execute(self, statement):
+        return type("Result", (), {"all": lambda self: []})()
+
 
 class TestRecommendationFanout(unittest.IsolatedAsyncioTestCase):
     async def test_users_are_processed_concurrently_with_a_bound(self):
