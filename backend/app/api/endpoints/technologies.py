@@ -30,7 +30,6 @@ async def create_technology(
 ):
     new_tech = Technology(**tech_in.model_dump())
     db.add(new_tech)
-
     try:
         await db.commit()
         await db.refresh(new_tech)
@@ -57,19 +56,13 @@ async def preview_domain_relevance(
     profile: DomainRelevanceRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Preview Phase 1 domain-only relevance for the active technology catalogue.
-
-    Profile input is supplied with this request and is not persisted. The
-    signal score remains a separately computed, persisted SignalSnapshot.
-    """
+    """Preview Phase 1 domain-only relevance; profile input is not persisted."""
     result = await db.execute(
         select(Technology)
         .where(Technology.status == "active")
         .order_by(Technology.canonical_name)
     )
     technologies = result.scalars().all()
-
     return [
         TechnologyDomainRelevanceResponse(
             technology_id=technology.id,
@@ -91,17 +84,15 @@ async def get_technology(
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
-        select(Technology).filter(Technology.id == technology_id)
+        select(Technology).where(Technology.id == technology_id)
     )
-    tech = result.scalar_one_or_none()
-
-    if not tech:
+    technology = result.scalar_one_or_none()
+    if technology is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Technology not found.",
         )
-
-    return tech
+    return technology
 
 
 @router.get("/{technology_id}/signal", response_model=TechnologySignalResponse)
@@ -109,12 +100,11 @@ async def get_technology_signal(
     technology_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    tech_result = await db.execute(
-        select(Technology).filter(Technology.id == technology_id)
+    technology_result = await db.execute(
+        select(Technology).where(Technology.id == technology_id)
     )
-    tech = tech_result.scalar_one_or_none()
-
-    if not tech:
+    technology = technology_result.scalar_one_or_none()
+    if technology is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Technology not found.",
@@ -122,7 +112,7 @@ async def get_technology_signal(
 
     snapshot_result = await db.execute(
         select(SignalSnapshot)
-        .filter(SignalSnapshot.technology_id == technology_id)
+        .where(SignalSnapshot.technology_id == technology_id)
         .order_by(
             SignalSnapshot.window_end.desc(),
             SignalSnapshot.computed_at.desc(),
@@ -130,16 +120,15 @@ async def get_technology_signal(
         .limit(1)
     )
     snapshot = snapshot_result.scalar_one_or_none()
-
-    if not snapshot:
+    if snapshot is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No signal snapshot found for this technology.",
         )
 
     return TechnologySignalResponse(
-        technology_id=tech.id,
-        canonical_name=tech.canonical_name,
+        technology_id=technology.id,
+        canonical_name=technology.canonical_name,
         final_score=snapshot.final_score,
         formula_version=snapshot.formula_version,
         raw_features=snapshot.raw_features,
@@ -160,7 +149,7 @@ async def get_technology_evidence(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return stored evidence and its source identity without recomputing a signal."""
+    """Return resolved evidence and original source identity without live computation."""
     technology_result = await db.execute(
         select(Technology.id).where(Technology.id == technology_id)
     )
@@ -176,11 +165,8 @@ async def get_technology_evidence(
             SourceEvent,
             NormalizedEvent.source_event_id == SourceEvent.id,
         )
-        .join(
-            Source,
-            SourceEvent.source_id == Source.id,
-        )
-        .where(NormalizedEvent.technology_id == technology_id)
+        .join(Source, SourceEvent.source_id == Source.id)
+        .where(NormalizedEvent.resolved_technology_id == technology_id)
         .order_by(
             NormalizedEvent.occurred_at.desc(),
             NormalizedEvent.id.desc(),
@@ -188,7 +174,6 @@ async def get_technology_evidence(
         .limit(limit)
         .offset(offset)
     )
-
     return [
         TechnologyEvidenceResponse(
             normalized_event_id=normalized_event.id,

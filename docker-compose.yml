@@ -1,12 +1,12 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: signal_postgres
     restart: always
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-signal_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-signal_password}
-      POSTGRES_DB: ${POSTGRES_DB:-signal_db}
+      POSTGRES_USER: \${POSTGRES_USER:-signal_user}
+      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:-signal_password}
+      POSTGRES_DB: \${POSTGRES_DB:-signal_db}
     ports:
       - "5432:5432"
     volumes:

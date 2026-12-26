@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,7 +56,6 @@ def load_github_scope_technology_map(
     for technology in technologies:
         if not isinstance(technology, dict):
             raise ValueError("GitHub technology inventory entries must be objects.")
-
         slug = technology.get("technology_slug")
         if not isinstance(slug, str) or not slug.strip():
             raise ValueError("Every GitHub inventory technology needs a slug.")
@@ -67,7 +66,7 @@ def load_github_scope_technology_map(
                 f"GitHub repositories for technology {slug!r} must be a list."
             )
 
-        scope_keys: list[str] = []
+        scope_keys = []
         for repository in repositories:
             if not isinstance(repository, dict):
                 raise ValueError("GitHub repository entries must be objects.")
@@ -102,7 +101,6 @@ def load_github_scope_technology_map(
 
 
 def _parse_datetime(value: Any, fallback: datetime) -> datetime:
-    """Parse provider timestamps, falling back to the persisted fetch time."""
     if isinstance(value, datetime):
         parsed = value
     elif isinstance(value, str) and value.strip():
@@ -130,8 +128,9 @@ def _optional_text(value: Any) -> str | None:
 def normalize_github_event(
     source_event: SourceEvent,
     technology_id: uuid.UUID,
+    technology_mention_text: str,
 ) -> NormalizedEvent | None:
-    """Convert one supported GitHub raw event into the canonical event shape."""
+    """Convert one supported GitHub raw event into a canonical normalized row."""
     raw = source_event.raw_payload
     if not isinstance(raw, dict):
         return None
@@ -155,7 +154,8 @@ def normalize_github_event(
 
         summary_parts = [f"GitHub repository snapshot: {full_name}"]
         if details:
-            summary_parts.append(", ".join(details))
+            details_text = ", ".join(details)
+            summary_parts.append(details_text)
         if description:
             summary_parts.append(description)
 
@@ -209,9 +209,13 @@ def normalize_github_event(
     else:
         return None
 
+    if not isinstance(technology_mention_text, str) or not technology_mention_text.strip():
+        raise ValueError("GitHub normalization requires a technology mention.")
+
     return NormalizedEvent(
         source_event_id=source_event.id,
-        technology_id=technology_id,
+        technology_mention_text=technology_mention_text.strip(),
+        resolved_technology_id=technology_id,
         event_type=event_type,
         occurred_at=occurred_at,
         summary_text=summary_text,
@@ -223,28 +227,28 @@ async def normalize_github_scoped_events(
     db: AsyncSession,
     inventory_path: Path = GITHUB_SCOPE_INVENTORY_PATH,
 ) -> int:
-    """Normalize pending GitHub events using the earliest recorded approved scope.
+    """Normalize pending GitHub rows using approved, persisted discovery scopes.
 
-    GitHub scopes are mapped to technology slugs by the approved inventory.
-    When an event has multiple discovery scopes, the earliest recorded scope
-    wins; scope_key is the stable tie-breaker. Existing normalized rows are
-    never reassigned. Inserts are bounded to avoid PostgreSQL parameter limits.
+    The curated scope association is authoritative deterministic attribution.
+    If a raw event has more than one scope, earliest recorded scope wins, then
+    scope_key provides a stable tie-breaker. Existing normalized rows are not
+    reassigned. Inserts are idempotent and batched.
     """
     scope_to_slug = load_github_scope_technology_map(inventory_path)
     if not scope_to_slug:
         return 0
 
     technology_result = await db.execute(
-        select(Technology.id, Technology.slug).where(
+        select(Technology.id, Technology.slug, Technology.canonical_name).where(
             Technology.status == "active",
             Technology.slug.in_(sorted(set(scope_to_slug.values()))),
         )
     )
-    technology_ids = {
-        slug: technology_id
-        for technology_id, slug in technology_result.all()
+    technology_data = {
+        slug: (technology_id, canonical_name)
+        for technology_id, slug, canonical_name in technology_result.all()
     }
-    if not technology_ids:
+    if not technology_data:
         return 0
 
     statement = (
@@ -274,25 +278,30 @@ async def normalize_github_scoped_events(
 
     normalized_records: list[dict[str, Any]] = []
     seen_source_event_ids: set[uuid.UUID] = set()
-
     for source_event, scope_key in scoped_rows:
         if source_event.id in seen_source_event_ids:
             continue
         seen_source_event_ids.add(source_event.id)
 
         technology_slug = scope_to_slug.get(scope_key)
-        technology_id = technology_ids.get(technology_slug)
-        if technology_id is None:
+        technology_data_for_scope = technology_data.get(technology_slug)
+        if technology_data_for_scope is None:
             continue
+        technology_id, canonical_name = technology_data_for_scope
 
-        normalized_event = normalize_github_event(source_event, technology_id)
+        normalized_event = normalize_github_event(
+            source_event,
+            technology_id,
+            canonical_name,
+        )
         if normalized_event is None:
             continue
 
         normalized_records.append(
             {
                 "source_event_id": normalized_event.source_event_id,
-                "technology_id": normalized_event.technology_id,
+                "technology_mention_text": normalized_event.technology_mention_text,
+                "resolved_technology_id": normalized_event.resolved_technology_id,
                 "event_type": normalized_event.event_type,
                 "occurred_at": normalized_event.occurred_at,
                 "summary_text": normalized_event.summary_text,
@@ -304,14 +313,8 @@ async def normalize_github_scoped_events(
         return 0
 
     inserted_count = 0
-    for start in range(
-        0,
-        len(normalized_records),
-        NORMALIZATION_INSERT_BATCH_SIZE,
-    ):
-        batch = normalized_records[
-            start : start + NORMALIZATION_INSERT_BATCH_SIZE
-        ]
+    for start in range(0, len(normalized_records), NORMALIZATION_INSERT_BATCH_SIZE):
+        batch = normalized_records[start : start + NORMALIZATION_INSERT_BATCH_SIZE]
         insert_statement = insert(NormalizedEvent).values(batch)
         insert_statement = insert_statement.on_conflict_do_nothing(
             index_elements=["source_event_id"]

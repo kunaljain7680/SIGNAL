@@ -1,4 +1,3 @@
-
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -29,31 +28,26 @@ async def count_recent_hn_events(
     window_start: datetime | None = None,
     window_end: datetime | None = None,
 ) -> int:
-    """Count this technology's HN events within the supplied time window."""
+    """Count resolved HN events for a technology within the supplied window."""
     if window_end is None:
         window_end = datetime.now(timezone.utc)
-
     if window_start is None:
         window_start = window_end - timedelta(days=7)
 
-    stmt = (
+    statement = (
         select(func.count(NormalizedEvent.id))
         .select_from(NormalizedEvent)
         .join(
             SourceEvent,
             NormalizedEvent.source_event_id == SourceEvent.id,
         )
-        .join(
-            Source,
-            SourceEvent.source_id == Source.id,
-        )
+        .join(Source, SourceEvent.source_id == Source.id)
         .where(
-            NormalizedEvent.technology_id == technology_id,
+            NormalizedEvent.resolved_technology_id == technology_id,
             NormalizedEvent.occurred_at >= window_start,
             NormalizedEvent.occurred_at < window_end,
             Source.type == "hn",
         )
     )
-
-    result = await db.scalar(stmt)
+    result = await db.scalar(statement)
     return int(result or 0)

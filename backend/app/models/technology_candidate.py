@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -56,6 +56,5 @@ class TechnologyCandidate(Base):
             "occurrence_count >= 1",
             name="check_technology_candidate_occurrence_count",
         ),
-        UniqueConstraint("mention_key", name="uq_technology_candidate_mention_key"),
         Index("idx_technology_candidates_status", "status", "updated_at"),
     )
