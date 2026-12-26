@@ -41,7 +41,7 @@ This is a running record of engineering issues encountered while implementing SI
 - **Environment loading correction:** The existing Pydantic settings path used four parent traversals from `backend/app/core`, which resolved above the repository rather than to `SIGNAL/.env`. It now resolves the repository root, declares `SIGNAL_GITHUB_PAT` in Settings and exposes that same setting to runner preflight and the GitHub client. No actual `.env` file or database value was changed.
 - **Scope configuration:** `DECISIONS.md` now explicitly names `github_scopes.json` as the only repository/topic inventory; `sources.config` remains for schedule settings.
 - **Additional safeguards:** The inventory now requires both `approval_status='approved'` and `owner_review_required=false`. The GitHub client also classifies secondary-rate-limit 403 responses from their error message, even when primary quota remains above the 100-request floor. Fixture coverage was expanded for the five-repository approved inventory, empty releases, preserved ETags on 304, moved repositories, PAT loading/redaction and runner-level draft preflight.
-- **Verification:** The user confirmed the full local suite passed with 121 tests after these safeguards. The GitHub inventory remains `draft`, and GitHub remains unregistered pending the owner's explicit approval.
+- **Verification:** The user confirmed the full local suite passed with 121 tests after these safeguards. That status note became stale after the owner-reviewed activation. Current remote state on implementation/full-architecture (verified 2026-12-26): github_scopes.json has approval_status='approved' and owner_review_required=false; it contains five verified repository scopes and no topic scopes across the 28-technology catalogue. The connector is registered as github and maps to the existing GitHub source row. The project handoff records 219 raw GitHub events with 219 discovery-scope associations after replay; those database counts were not independently re-read during this remote review.
 - **Engineering lesson:** Configuration validation should fail before entering the fetching state, and credentials should use application-specific environment names with explicit redaction at error boundaries.
 
 ## Open design / observability questions
@@ -67,3 +67,12 @@ This is a running record of engineering issues encountered while implementing SI
 | Full suite after GitHub activation safeguards | 121 tests passed |
 
 *New issues, diagnostics, fixes, and local verification results will be appended as they occur.*
+
+### GitHub scope-based normalization (S4 implementation started 2026-12-26)
+
+- **Problem:** GitHub raw events are discovered under repository or topic scopes (repo:owner/name, topic:name), while normalized_events stores one normalized row per raw source event.
+- **Design:** Resolve each persisted scope through the owner-approved github_scopes.json; select only pending GitHub events; choose the earliest recorded discovery scope with scope_key as the stable tie-breaker; normalize repository snapshots, releases and topic-count observations; leave existing normalized rows untouched.
+- **Reliability:** PostgreSQL ON CONFLICT DO NOTHING preserves idempotency, and inserts are chunked in batches of 1,000 to stay below bind-parameter limits.
+- **Rejected shortcut:** Do not infer technology from arbitrary GitHub payload text or create multiple normalized rows for a raw event. The approved discovery scope is the attribution evidence.
+- **Verification status:** Service, CLI script and focused tests were committed on implementation/full-architecture. The new GitHub Actions unit-test workflow exposed missing CI setup/dependency assumptions; those are being corrected. No successful CI result is claimed yet.
+- **Interview explanation:** The ingestion runner records where an event was discovered; normalization later interprets that provenance. Keeping those responsibilities separate makes reprocessing deterministic and prevents a raw GitHub event from being silently reclassified by different payload heuristics.
