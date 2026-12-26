@@ -1,5 +1,10 @@
 from app.models.normalized_event import NormalizedEvent
 from app.models.signal_snapshot import SignalSnapshot
+from app.models.user import User
+from app.models.career_profile import CareerProfile
+from app.models.user_skill import UserSkill
+from app.models.recommendation import Recommendation
+from app.models.recommendation_history import RecommendationHistory
 from app.models.scoring_config import ScoringConfig
 from app.models.technology_alias import TechnologyAlias
 from app.models.technology_candidate import TechnologyCandidate
@@ -23,6 +28,11 @@ __all__ = [
     "NormalizedEvent",
     "EvidenceCluster",
     "SignalSnapshot",
+    "User",
+    "CareerProfile",
+    "UserSkill",
+    "Recommendation",
+    "RecommendationHistory",
     "ScoringConfig",
     "IngestionRun",
     "LLMUsage",
