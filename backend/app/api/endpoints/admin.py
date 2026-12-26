@@ -96,7 +96,7 @@ async def recover_ingestion_run(
     # The original failed attempt remains in history. Recovery creates a fresh
     # run through the normal minimum-interval and provider-preflight safeguards.
     await db.commit()
-    outcome = await run_source_once(connector_name)
+    outcome = await run_source_once(connector_name, recovery_attempt=True)
     if outcome.status == "SKIPPED":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
