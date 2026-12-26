@@ -126,15 +126,27 @@ This is a running record of engineering issues encountered while implementing SI
 - **Owner-provided deployment inputs:** Supabase database URL, GitHub PAT if authenticated GitHub ingestion is desired, optional Gemini/Groq keys, exact static-site CORS origin and GitHub Actions database/source secrets.
 - **Verification boundary:** CI/unit tests do not prove a live Supabase connection, live provider authentication or a public hosted demo. Those must be checked after the owner configures the deployment secrets.
 
-## Current remaining verification
+## Current remaining verification — updated 2026-12-26
 
-- Confirm the latest GitHub Actions run after the Phase 8–10/frontend and alias/relationship seed changes.
-- Run the full migration chain against a fresh PostgreSQL 16 + pgvector database and verify alembic current equals head.
-- Verify a real HN run, an authenticated GitHub run and a Remotive run with the configured free/provider credentials; run each twice to verify idempotency.
-- Create a demo user, save a profile and skills, compute snapshots, generate recommendations, submit feedback, recompute affinity and confirm the next recommendation job reads that affinity.
-- Deploy the Render/Supabase blueprint, set exact CORS/API origins and verify the live interviewer walkthrough.
+**Code and CI status:** all ten architecture phases are implemented on `implementation/full-architecture`. GitHub Actions run #128 completed successfully with 230 tests passing. The workflow applied the complete Alembic chain to a fresh PostgreSQL 16 + pgvector service, compiled Python, checked frontend JavaScript and the static build script, then ran unit and PostgreSQL-backed acceptance tests.
 
-These deployment and live-provider checks are not claimed complete merely because a unit-test workflow passes.
+The PostgreSQL acceptance tests cover:
+- Two concurrent recommendation triggers for one user/date converging on exactly one completed job.
+- Snapshot writes rolling back atomically after an injected mid-batch failure.
+- Near-identical 768-dimensional evidence from two source providers joining one cluster while preserving both raw source events.
+- A 1,000-event ingestion burst completing alongside an unrelated source run.
+- The 24-hour operations-metrics SQL executing against the migrated PostgreSQL schema (the additional integration check is now being added to CI).
+
+**Still requires owner-provided local credentials or hosted accounts:**
+- Apply current migrations to the owner's existing local database and run HN, authenticated GitHub and Remotive ingestion twice each; verify provider quotas, real payloads and idempotency against that data.
+- Run the complete real-user loop: account registration, profile/skills, saved recommendations, feedback, affinity batch and the next recommendation job.
+- Create Supabase/Render resources, configure database URL, JWT/admin secrets, GitHub PAT if used, exact CORS origin and optional AI keys; then verify the deployed dashboard and API.
+- Perform the §Z Killer Demo in a controlled environment: fail GitHub while HN/Remotive continue, inspect reduced confidence, recover the dead-letter run and verify the resulting evidence/confidence/category-history transition. Unit and acceptance tests cover its underlying pieces, but the live walkthrough has not been performed.
+- GitHub scheduled cron triggers run from the default branch. The workflows are present on this implementation branch; enabling scheduled runs still requires the owner's review/merge decision. No merge to `main` has been made.
+
+**One contract decision remains open:** Remotive counts jobs without usable native IDs, but the approved `FetchResult` contract has only `events` and `next_cursor`. The connector logs the skipped count; the runner cannot persist that upstream count into `ingestion_runs.error_message` without an approved contract extension. The contract has been left unchanged rather than silently widened.
+
+These are live-data, account-ownership and final demonstration tasks, not unresolved migration or unit-test failures.
 
 ### Taxonomy bootstrap and stale worker recovery (2026-12-26)
 
@@ -186,3 +198,9 @@ These deployment and live-provider checks are not claimed complete merely becaus
 - Added a PostgreSQL/pgvector integration check with near-identical 768-dimensional evidence vectors originating from two different source rows. The clustering service must create one cluster, link the second normalized event to it, set corroborating `source_count=2`, and preserve both raw source events.
 - Added a PostgreSQL concurrency test that starts two recommendation workers for the same user/date. The unique idempotency key and row lock must converge on exactly one completed recommendation-job row.
 - Added mocked provider tests proving Gemini failures fall through to Groq and that all-provider failure returns a non-raising no-explanation result, leaving the deterministic template path available.
+
+
+### 2026-12-26 — PostgreSQL operations-metrics acceptance
+
+- Added a database-backed acceptance test that invokes the protected 24-hour operations aggregation against the freshly migrated CI PostgreSQL schema. It exercises the actual SQL for source/event/run aggregates, resolution methods, LLM usage, queue depth, dead letters, signal snapshots and recommendation-history changes, rather than relying only on a mocked endpoint test.
+- This closes the last database-query verification gap in the Operations dashboard. It does not replace deployment verification against the owner's Supabase database.

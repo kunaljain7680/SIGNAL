@@ -27,6 +27,7 @@ from app.services.trend_engine import compute_signal_snapshots
 from app.services.evidence_clustering import cluster_pending_evidence
 from app.workers.run_once import run_source_once
 from app.workers.recommendation_job_runner import run_recommendation_job
+from app.api.endpoints.admin import get_operational_metrics
 
 
 RUN_POSTGRES_ACCEPTANCE = os.environ.get("SIGNAL_RUN_POSTGRES_ACCEPTANCE") == "1"
@@ -301,6 +302,20 @@ class TestPostgreSQLAcceptance(unittest.IsolatedAsyncioTestCase):
                     )
                     await session.execute(delete(Source).where(Source.id.in_(source_ids)))
 
+
+    async def test_admin_metrics_query_executes_against_postgres(self) -> None:
+        """Exercise the actual 24-hour operations SQL against the migrated schema."""
+        async with AsyncSessionLocal() as session:
+            metrics = await get_operational_metrics(session)
+
+        self.assertEqual(metrics["window_hours"], 24)
+        self.assertIsInstance(metrics["sources"], list)
+        self.assertIn("pipeline", metrics)
+        self.assertIn("ai", metrics)
+        self.assertIn("analysis", metrics)
+        self.assertIn("pending_ingestion_runs", metrics["pipeline"])
+        self.assertIn("estimated_cost_usd_24h", metrics["ai"])
+        self.assertIn("recommendation_category_changes_24h", metrics["analysis"])
 
     async def test_thousand_event_burst_does_not_block_an_independent_source_run(self) -> None:
         source_ids = [uuid.uuid4(), uuid.uuid4()]
