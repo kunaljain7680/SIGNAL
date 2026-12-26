@@ -86,24 +86,23 @@ async def classify_unresolved_mentions(
             skipped_no_provider += 1
             continue
 
-        for attempt in outcome.attempts:
-            db.add(
-                LLMUsage(
-                    provider=attempt.provider,
-                    model=attempt.model,
-                    task="entity_resolution",
-                    normalized_event_id=first_event_id,
-                    input_tokens=attempt.input_tokens,
-                    output_tokens=attempt.output_tokens,
-                    estimated_cost_usd=None,
-                    latency_ms=attempt.latency_ms,
-                    success=attempt.success,
-                    error_type=attempt.error_type,
-                )
-            )
-
         classification = outcome.classification
         if classification is None:
+            for attempt in outcome.attempts:
+                db.add(
+                    LLMUsage(
+                        provider=attempt.provider,
+                        model=attempt.model,
+                        task="entity_resolution",
+                        normalized_event_id=first_event_id,
+                        input_tokens=attempt.input_tokens,
+                        output_tokens=attempt.output_tokens,
+                        estimated_cost_usd=None,
+                        latency_ms=attempt.latency_ms,
+                        success=False,
+                        error_type=attempt.error_type,
+                    )
+                )
             provider_failures += 1
             continue
 
@@ -162,24 +161,23 @@ async def classify_unresolved_mentions(
             )
         )
 
-        if candidate_id is not None:
-            # Link successful usage to the durable candidate row.
-            latest_usage = (
-                select(LLMUsage.id)
-                .where(
-                    LLMUsage.normalized_event_id == first_event_id,
-                    LLMUsage.task == "entity_resolution",
-                    LLMUsage.technology_candidate_id.is_(None),
-                    LLMUsage.success.is_(True),
+        for attempt in outcome.attempts:
+            db.add(
+                LLMUsage(
+                    provider=attempt.provider,
+                    model=attempt.model,
+                    task="entity_resolution",
+                    normalized_event_id=first_event_id,
+                    technology_candidate_id=(
+                        candidate_id if candidate_id is not None and attempt.success else None
+                    ),
+                    input_tokens=attempt.input_tokens,
+                    output_tokens=attempt.output_tokens,
+                    estimated_cost_usd=None,
+                    latency_ms=attempt.latency_ms,
+                    success=attempt.success,
+                    error_type=attempt.error_type,
                 )
-                .order_by(LLMUsage.created_at.desc(), LLMUsage.id.desc())
-                .limit(1)
-                .scalar_subquery()
-            )
-            await db.execute(
-                update(LLMUsage)
-                .where(LLMUsage.id == latest_usage)
-                .values(technology_candidate_id=candidate_id)
             )
 
         classified_mentions += 1
@@ -187,8 +185,6 @@ async def classify_unresolved_mentions(
 
     if classified_mentions or provider_failures:
         await db.commit()
-    elif any(not outcome for outcome in []):
-        await db.rollback()
 
     return CandidateClassificationSummary(
         events_examined=len(pending),
