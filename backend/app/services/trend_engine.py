@@ -205,9 +205,11 @@ def combine_source_metrics(
     if len(directions) == 1:
         agreement_factor = 0.5
     else:
-        positive_or_neutral = sum(direction >= 0 for direction in directions)
-        negative = len(directions) - positive_or_neutral
-        largest_agreement = max(positive_or_neutral, negative)
+        direction_counts = {
+            direction: directions.count(direction)
+            for direction in set(directions)
+        }
+        largest_agreement = max(direction_counts.values())
         agreement_factor = 1.0 if largest_agreement >= 2 else 0.7
 
     confidence = (len(reported) / 3.0) * agreement_factor

@@ -113,7 +113,7 @@ class TestGitHubEventNormalization(unittest.TestCase):
         self.assertIn("100 stars", normalized.summary_text)
         self.assertEqual(
             normalized.occurred_at,
-            datetime(2026, 11, 24, 10, 0, tzinfo=timezone.utc),
+            NOW,
         )
         self.assertEqual(
             normalized.source_url,
