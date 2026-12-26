@@ -212,7 +212,7 @@ $env:PYTHONPATH = "$PWD\backend"
 python -m unittest discover -s tests -p "test_*.py" -v
 ~~~
 
-The SIGNAL tests workflow applies the full Alembic migration chain against PostgreSQL 16 with pgvector, runs the Python test suite including PostgreSQL-backed snapshot-atomicity and 1,000-event concurrent-ingestion acceptance checks, compiles Python files and checks frontend JavaScript/build-script syntax.
+The SIGNAL tests workflow applies the full Alembic migration chain against PostgreSQL 16 with pgvector, runs the Python test suite including PostgreSQL-backed semantic-evidence deduplication, same-user/day recommendation-job concurrency, snapshot-atomicity and 1,000-event concurrent-ingestion acceptance checks, compiles Python files and checks frontend JavaScript/build-script syntax.
 
 The manual database-migration workflow uses the GitHub Actions secret SIGNAL_DATABASE_URL.
 

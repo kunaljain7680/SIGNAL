@@ -179,3 +179,10 @@ These deployment and live-provider checks are not claimed complete merely becaus
 - **Operations API:** added protected `GET /admin/metrics`, calculating a 24-hour read-only aggregate for per-source events/runs/failures/retries/freshness, pending work, DLQ size, AI provider attempts/failures/tokens/estimated cost/latency, resolution methods, signal snapshots and recommendation category changes.
 - **Frontend:** the Operations page now shows those aggregates alongside the existing recovery lists, using escaped values and the same admin token boundary.
 - **Manual pipeline:** `run_signal_pipeline.py --ingest` now starts HN, GitHub and Remotive concurrently under a max-three semaphore, with provider errors isolated per source. The per-connector scope order is unchanged.
+
+
+### 2026-12-26 — Semantic deduplication and concurrent recommendation acceptance
+
+- Added a PostgreSQL/pgvector integration check with near-identical 768-dimensional evidence vectors originating from two different source rows. The clustering service must create one cluster, link the second normalized event to it, set corroborating `source_count=2`, and preserve both raw source events.
+- Added a PostgreSQL concurrency test that starts two recommendation workers for the same user/date. The unique idempotency key and row lock must converge on exactly one completed recommendation-job row.
+- Added mocked provider tests proving Gemini failures fall through to Groq and that all-provider failure returns a non-raising no-explanation result, leaving the deterministic template path available.

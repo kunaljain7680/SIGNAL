@@ -18,9 +18,13 @@ from app.models.user import User
 from app.models.career_profile import CareerProfile
 from app.models.recommendation_job import RecommendationJob
 from app.models.signal_snapshot import SignalSnapshot
+from app.models.normalized_event import NormalizedEvent
+from app.models.evidence_cluster import EvidenceCluster
+from app.models.technology import Technology
 from app.models.source import Source
 from app.models.source_event import SourceEvent
 from app.services.trend_engine import compute_signal_snapshots
+from app.services.evidence_clustering import cluster_pending_evidence
 from app.workers.run_once import run_source_once
 from app.workers.recommendation_job_runner import run_recommendation_job
 
@@ -162,6 +166,141 @@ class TestPostgreSQLAcceptance(unittest.IsolatedAsyncioTestCase):
                 )
             )
         self.assertEqual(persisted, 0, "The failed batch must not leave a partial snapshot set.")
+
+    async def test_semantically_duplicate_evidence_from_two_sources_uses_one_cluster(self) -> None:
+        source_ids = [uuid.uuid4(), uuid.uuid4()]
+        source_names = [
+            f"SIGNAL CI semantic HN {source_ids[0]}",
+            f"SIGNAL CI semantic jobs {source_ids[1]}",
+        ]
+        async with AsyncSessionLocal() as session:
+            technology = await session.scalar(
+                select(Technology).where(Technology.slug == "python")
+            )
+            self.assertIsNotNone(technology)
+            technology_id = technology.id
+
+            sources = [
+                Source(
+                    id=source_ids[index],
+                    name=source_names[index],
+                    type="hn" if index == 0 else "jobs",
+                    config={},
+                    cursor_state={},
+                    is_active=True,
+                    health_status="unknown",
+                )
+                for index in range(2)
+            ]
+            session.add_all(sources)
+            await session.flush()
+
+            source_event_ids = [uuid.uuid4(), uuid.uuid4()]
+            session.add_all(
+                [
+                    SourceEvent(
+                        id=source_event_ids[0],
+                        source_id=source_ids[0],
+                        source_native_id=f"semantic-hn-{source_ids[0]}",
+                        raw_payload={"title": "Python async APIs are gaining traction"},
+                    ),
+                    SourceEvent(
+                        id=source_event_ids[1],
+                        source_id=source_ids[1],
+                        source_native_id=f"semantic-job-{source_ids[1]}",
+                        raw_payload={"title": "Backend roles increasingly request Python async"},
+                    ),
+                ]
+            )
+            await session.flush()
+
+            base_time = datetime.now(timezone.utc) - timedelta(hours=2)
+            first_vector = [1.0] + [0.0] * 767
+            near_duplicate_vector = [0.999] + [0.0447] + [0.0] * 766
+            session.add_all(
+                [
+                    NormalizedEvent(
+                        source_event_id=source_event_ids[0],
+                        technology_mention_text="Python",
+                        resolved_technology_id=technology_id,
+                        resolution_confidence=1.0,
+                        resolution_method="exact_alias",
+                        event_type="discussion_mention",
+                        occurred_at=base_time,
+                        summary_text="Python async APIs are gaining developer adoption.",
+                        summary_embedding=first_vector,
+                    ),
+                    NormalizedEvent(
+                        source_event_id=source_event_ids[1],
+                        technology_mention_text="Python",
+                        resolved_technology_id=technology_id,
+                        resolution_confidence=1.0,
+                        resolution_method="exact_alias",
+                        event_type="job_posting",
+                        occurred_at=base_time + timedelta(minutes=10),
+                        summary_text="Backend engineering roles increasingly request Python async.",
+                        summary_embedding=near_duplicate_vector,
+                    ),
+                ]
+            )
+            await session.commit()
+
+        try:
+            async with AsyncSessionLocal() as session:
+                summary = await cluster_pending_evidence(session, limit=10)
+
+            self.assertEqual(summary.examined, 2)
+            self.assertEqual(summary.clusters_created, 1)
+            self.assertEqual(summary.linked_existing, 1)
+
+            async with AsyncSessionLocal() as session:
+                normalized_rows = list(
+                    await session.scalars(
+                        select(NormalizedEvent).where(
+                            NormalizedEvent.source_event_id.in_(source_event_ids)
+                        )
+                    )
+                )
+                self.assertEqual(len(normalized_rows), 2)
+                cluster_ids = {row.evidence_cluster_id for row in normalized_rows}
+                self.assertEqual(len(cluster_ids), 1)
+                self.assertNotIn(None, cluster_ids)
+
+                cluster = await session.get(EvidenceCluster, next(iter(cluster_ids)))
+                self.assertIsNotNone(cluster)
+                self.assertEqual(cluster.source_count, 2)
+
+                raw_count = await session.scalar(
+                    select(func.count())
+                    .select_from(SourceEvent)
+                    .where(SourceEvent.id.in_(source_event_ids))
+                )
+                self.assertEqual(raw_count, 2)
+        finally:
+            async with AsyncSessionLocal() as session:
+                async with session.begin():
+                    cluster_ids_result = await session.scalars(
+                        select(NormalizedEvent.evidence_cluster_id).where(
+                            NormalizedEvent.source_event_id.in_(source_event_ids)
+                        )
+                    )
+                    cluster_ids = [value for value in cluster_ids_result if value]
+                    await session.execute(
+                        delete(NormalizedEvent).where(
+                            NormalizedEvent.source_event_id.in_(source_event_ids)
+                        )
+                    )
+                    if cluster_ids:
+                        await session.execute(
+                            delete(EvidenceCluster).where(
+                                EvidenceCluster.id.in_(cluster_ids)
+                            )
+                        )
+                    await session.execute(
+                        delete(SourceEvent).where(SourceEvent.id.in_(source_event_ids))
+                    )
+                    await session.execute(delete(Source).where(Source.id.in_(source_ids)))
+
 
     async def test_thousand_event_burst_does_not_block_an_independent_source_run(self) -> None:
         source_ids = [uuid.uuid4(), uuid.uuid4()]
