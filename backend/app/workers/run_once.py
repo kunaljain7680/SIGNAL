@@ -7,7 +7,10 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
+
+import httpx
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -19,9 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
+from app.clients.github_client import GitHubRateLimitError
 from app.ingestion.contracts import FetchResult, RawEvent, SourceConnector
 from app.ingestion.registry import CONNECTORS, CONNECTOR_SOURCE_IDENTITY, get_connector
 from app.models.ingestion_run import IngestionRun
+from app.models.ingestion_failure import IngestionFailure
 from app.models.source import Source
 from app.models.source_event import SourceEvent
 from app.models.source_event_scope import SourceEventScope
@@ -31,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 REMOTIVE_CONNECTOR_NAME = "remotive"
 REMOTIVE_FEED_SCOPE = "feed"
+SOURCE_RETRY_BACKOFF_SECONDS = (30, 120, 480)
 
 
 @dataclass(frozen=True)
@@ -44,6 +50,7 @@ class RunOutcome:
     inserted_event_count: int = 0
     skipped_native_id_count: int = 0
     error_message: str | None = None
+    quarantined_event_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,103 @@ class _SourceContext:
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+
+class RetryExhaustedError(RuntimeError):
+    """A transient provider failure exhausted the configured retry budget."""
+
+
+def is_transient_ingestion_error(error: Exception) -> bool:
+    """Classify provider/network failures without retrying auth or GitHub quota stops."""
+    if isinstance(error, GitHubRateLimitError):
+        # The approved GitHub quota safeguard stops immediately without sleeping.
+        return False
+
+    current: BaseException | None = error
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        if isinstance(current, (httpx.TimeoutException, httpx.NetworkError, asyncio.TimeoutError)):
+            return True
+        response = getattr(current, "response", None)
+        status_code = getattr(response, "status_code", None)
+        if isinstance(status_code, int):
+            if status_code == 429 or 500 <= status_code <= 599:
+                return True
+            if status_code in (401, 403):
+                return False
+        message = str(current).lower()
+        if re.search(r"\bhttp\s*\(?\s*(429|5\d\d)\b", message):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
+async def _set_retrying(
+    run_id: uuid.UUID,
+    retry_count: int,
+    next_retry_at: datetime,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as session:
+        async with session.begin():
+            run = await session.get(IngestionRun, run_id)
+            if run is None:
+                raise LookupError("Ingestion run disappeared before retry scheduling.")
+            run.status = "RETRYING"
+            run.current_step = "FETCHING"
+            run.retry_count = retry_count
+            run.next_retry_at = next_retry_at
+
+
+async def _fetch_scope_with_retries(
+    *,
+    connector: SourceConnector,
+    scope_key: str,
+    cursor: dict[str, Any],
+    run_id: uuid.UUID,
+    retry_count: int,
+    session_factory: async_sessionmaker[AsyncSession],
+    now_factory: Callable[[], datetime],
+    sleep_factory: Callable[[float], Awaitable[None]],
+) -> tuple[FetchResult, int]:
+    """Retry a transient provider fetch with bounded 30s/2m/8m backoff."""
+    while True:
+        try:
+            result = await connector.fetch_since(scope_key, dict(cursor))
+            return result, retry_count
+        except Exception as exc:
+            if not is_transient_ingestion_error(exc):
+                raise
+            if retry_count >= len(SOURCE_RETRY_BACKOFF_SECONDS):
+                raise RetryExhaustedError(
+                    f"Scope {scope_key!r} exhausted {retry_count} retries: "
+                    f"{type(exc).__name__}: {exc}"
+                ) from exc
+
+            delay = SOURCE_RETRY_BACKOFF_SECONDS[retry_count]
+            retry_count += 1
+            now = _parse_aware_datetime(now_factory(), "Retry clock")
+            next_retry_at = now + timedelta(seconds=delay)
+            await _set_retrying(
+                run_id,
+                retry_count,
+                next_retry_at,
+                session_factory,
+            )
+            logger.warning(
+                "Retrying scope %s after %s (attempt %d/%d, backoff %ds).",
+                scope_key,
+                type(exc).__name__,
+                retry_count,
+                len(SOURCE_RETRY_BACKOFF_SECONDS),
+                delay,
+            )
+            await sleep_factory(delay)
+            await _set_fetching(run_id, session_factory)
+
+
 
 
 def _parse_aware_datetime(value: Any, field_name: str) -> datetime:
@@ -185,13 +289,13 @@ async def _set_fetching(
                 raise LookupError("Ingestion run disappeared before fetching.")
             run.status = "FETCHING"
             run.current_step = "FETCHING"
-            run.retry_count = 0
+            run.next_retry_at = None
 
 
 def _validated_events(
     result: FetchResult,
     scope_key: str,
-) -> tuple[list[RawEvent], int]:
+) -> tuple[list[RawEvent], int, list[dict[str, Any]]]:
     if not isinstance(result, FetchResult):
         raise TypeError("Connector must return a FetchResult.")
     if not isinstance(result.events, list):
@@ -208,26 +312,50 @@ def _validated_events(
 
     valid_events: list[RawEvent] = []
     skipped_native_ids = 0
+    quarantined: list[dict[str, Any]] = []
     for event in result.events:
         if not isinstance(event, RawEvent):
-            raise TypeError(
-                f"Connector returned a non-RawEvent item for scope {scope_key!r}."
+            quarantined.append(
+                {
+                    "source_native_id": None,
+                    "raw_payload": None,
+                    "raw_payload_repr": repr(event)[:10_000],
+                    "error_type": "InvalidRawEvent",
+                    "error_message": (
+                        f"Connector returned a non-RawEvent item in scope {scope_key!r}."
+                    ),
+                }
             )
+            continue
 
         native_id = event.source_native_id
         if not isinstance(native_id, str) or not native_id.strip():
             skipped_native_ids += 1
             continue
         if not isinstance(event.raw_payload, dict):
-            raise ValueError(
-                f"Raw payload for event {native_id!r} must be a JSON object."
+            quarantined.append(
+                {
+                    "source_native_id": native_id,
+                    "raw_payload": None,
+                    "raw_payload_repr": repr(event.raw_payload)[:10_000],
+                    "error_type": "InvalidRawPayload",
+                    "error_message": "Raw payload must be a JSON object.",
+                }
             )
+            continue
         try:
             json.dumps(event.raw_payload, allow_nan=False)
         except (TypeError, ValueError) as exc:
-            raise ValueError(
-                f"Raw payload for event {native_id!r} is not JSON-serializable."
-            ) from exc
+            quarantined.append(
+                {
+                    "source_native_id": native_id,
+                    "raw_payload": None,
+                    "raw_payload_repr": repr(event.raw_payload)[:10_000],
+                    "error_type": type(exc).__name__,
+                    "error_message": f"Raw payload is not JSON-serializable: {exc}",
+                }
+            )
+            continue
         valid_events.append(event)
 
     if skipped_native_ids:
@@ -236,7 +364,7 @@ def _validated_events(
             skipped_native_ids,
             scope_key,
         )
-    return valid_events, skipped_native_ids
+    return valid_events, skipped_native_ids, quarantined
 
 
 async def _persist_scope(
@@ -245,7 +373,8 @@ async def _persist_scope(
     events: list[RawEvent],
     next_cursor: dict[str, Any],
     session_factory: async_sessionmaker[AsyncSession],
-) -> int:
+    quarantined: list[dict[str, Any]] | None = None,
+) -> tuple[int, int]:
     """Atomically persist one scope's events and merge only its cursor."""
     inserted_count = 0
     async with session_factory() as session:
@@ -299,6 +428,21 @@ async def _persist_scope(
                 )
                 await session.execute(scope_association)
 
+            quarantine_rows = quarantined or []
+            for failure in quarantine_rows:
+                session.add(
+                    IngestionFailure(
+                        source_id=source_id,
+                        scope_key=scope_key,
+                        source_native_id=failure["source_native_id"],
+                        raw_payload=failure["raw_payload"],
+                        raw_payload_repr=failure["raw_payload_repr"],
+                        error_type=failure["error_type"],
+                        error_message=failure["error_message"],
+                        status="DEAD_LETTER",
+                    )
+                )
+
             # Merge in PostgreSQL rather than replacing a potentially stale
             # in-memory cursor_state map read before the HTTP request.
             cursor_merge = Source.cursor_state.op("||")(
@@ -313,13 +457,13 @@ async def _persist_scope(
                 .values(cursor_state=cursor_merge)
             )
 
-    return inserted_count
+    return inserted_count, len(quarantined or [])
 
 
 def health_from_recent_statuses(statuses: list[str]) -> str:
     consecutive_failures = 0
     for status in statuses:
-        if status != "FAILED":
+        if status not in {"FAILED", "DEAD_LETTER"}:
             break
         consecutive_failures += 1
 
@@ -350,7 +494,7 @@ async def _finalize_run(
             run.current_step = current_step
             run.completed_at = completed_at
             run.error_message = error_message
-            run.retry_count = 0
+            run.next_retry_at = None
 
             await session.flush()
             recent_statuses = list(
@@ -449,6 +593,9 @@ async def run_source_once(
 
     inserted_total = 0
     skipped_total = 0
+    quarantined_total = 0
+    run_retry_count = 0
+    dead_letter = False
     failure_message: str | None = None
     run_failed = False
     preflight_failed = False
@@ -496,23 +643,31 @@ async def run_source_once(
                             "must be a JSON object."
                         )
 
-                    fetch_result = await resolved_connector.fetch_since(
-                        scope_key,
-                        dict(scope_cursor),
+                    fetch_result, run_retry_count = await _fetch_scope_with_retries(
+                        connector=resolved_connector,
+                        scope_key=scope_key,
+                        cursor=scope_cursor,
+                        run_id=run_id,
+                        retry_count=run_retry_count,
+                        session_factory=session_factory,
+                        now_factory=now_factory,
+                        sleep_factory=sleep_factory,
                     )
-                    valid_events, skipped_count = _validated_events(
+                    valid_events, skipped_count, quarantined = _validated_events(
                         fetch_result,
                         scope_key,
                     )
-                    inserted_count = await _persist_scope(
+                    inserted_count, quarantined_count = await _persist_scope(
                         source_id=context.id,
                         scope_key=scope_key,
                         events=valid_events,
                         next_cursor=fetch_result.next_cursor,
                         session_factory=session_factory,
+                        quarantined=quarantined,
                     )
                     inserted_total += inserted_count
                     skipped_total += skipped_count
+                    quarantined_total += quarantined_count
                 except Exception as exc:
                     remaining_scopes = scope_keys[index + 1 :]
                     details = [
@@ -524,6 +679,7 @@ async def run_source_once(
                         )
                     failure_message = " ".join(details)
                     run_failed = True
+                    dead_letter = isinstance(exc, RetryExhaustedError)
                     break
         except Exception as exc:
             run_failed = True
@@ -540,8 +696,19 @@ async def run_source_once(
             if failure_message
             else skipped_message
         )
+    if quarantined_total:
+        quarantine_message = (
+            f"Quarantined {quarantined_total} malformed event(s) for review."
+        )
+        failure_message = (
+            f"{failure_message} {quarantine_message}"
+            if failure_message
+            else quarantine_message
+        )
 
-    final_status = "FAILED" if run_failed else "COMPLETED"
+    final_status = (
+        "DEAD_LETTER" if dead_letter else ("FAILED" if run_failed else "COMPLETED")
+    )
     if preflight_failed:
         final_step = "PREFLIGHT"
     else:
@@ -572,6 +739,7 @@ async def run_source_once(
         inserted_event_count=inserted_total,
         skipped_native_id_count=skipped_total,
         error_message=failure_message,
+        quarantined_event_count=quarantined_total,
     )
 
 
