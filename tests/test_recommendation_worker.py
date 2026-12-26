@@ -3,6 +3,7 @@ import unittest
 import uuid
 from unittest.mock import patch
 
+from app.services.recommendation_engine import RecommendationRunSummary
 from app.workers.recommendation_worker import run_recommendations_for_active_users
 
 
@@ -36,18 +37,16 @@ class TestRecommendationFanout(unittest.IsolatedAsyncioTestCase):
             max_active = max(max_active, active)
             await asyncio.sleep(0.01)
             active -= 1
-            return type(
-                "Summary",
-                (),
-                {
-                    "user_id": user_id,
-                    "recommendations_written": 2,
-                    "__dict__": {
-                        "user_id": user_id,
-                        "recommendations_written": 2,
-                    },
-                },
-            )()
+            from datetime import date
+            return RecommendationRunSummary(
+                user_id=user_id,
+                recommendation_date=date(2026, 12, 26),
+                technologies_examined=2,
+                recommendations_written=2,
+                category_counts={"WATCH": 2},
+                mastered_skipped=0,
+                without_signal_skipped=0,
+            )
 
         with patch(
             "app.workers.recommendation_worker.generate_user_recommendations",
