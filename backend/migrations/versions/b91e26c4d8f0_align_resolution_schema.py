@@ -60,6 +60,12 @@ def upgrade() -> None:
         "ALTER TABLE technologies "
         "ADD COLUMN description_embedding vector(768)"
     )
+    op.create_index(
+        "idx_technologies_domain_tags",
+        "technologies",
+        ["domain_tags"],
+        postgresql_using="gin",
+    )
 
     op.create_table(
         "evidence_clusters",
