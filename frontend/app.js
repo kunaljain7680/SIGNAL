@@ -195,13 +195,15 @@
     $$(".nav-item").forEach(node => node.classList.toggle("active", node.dataset.page === page));
     $("#page-breadcrumb").textContent = ({
       overview: "Overview", explore: "Explore signals", recommendations: "My recommendations",
-      profile: "Career profile", activity: "Activity & history", review: "Candidate review"
+      profile: "Career profile", activity: "Activity & history", review: "Candidate review",
+      operations: "Operations"
     })[page] || "Workspace";
     $("#sidebar").classList.remove("open");
     if (page === "recommendations") renderRecommendations();
     if (page === "profile") renderProfile();
     if (page === "activity") renderActivity();
     if (page === "explore") renderExplore();
+    if (page === "operations") renderOperations();
   }
 
   function sortedSignals() {
@@ -654,6 +656,112 @@
     }
   }
 
+  async function adminApi(path, options = {}) {
+    if (!state.adminToken) throw new Error("Enter the SIGNAL admin token.");
+    return api(path, {
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        "X-SIGNAL-ADMIN-TOKEN": state.adminToken
+      }
+    });
+  }
+
+  function renderOperations() {
+    const runs = state.operations.ingestionRuns || [];
+    const failures = state.operations.ingestionFailures || [];
+    const jobs = state.operations.recommendationJobs || [];
+
+    $("#ingestion-run-list").innerHTML = runs.length ? runs.map(run =>
+      '<div class="operation-row"><div class="operation-copy"><div class="operation-title"><strong>' +
+      escapeHtml(run.status) + '</strong><span class="status-chip ' +
+      escapeHtml(String(run.status).toLowerCase()) + '">' + escapeHtml(run.current_step) + '</span></div>' +
+      '<p>Source ' + escapeHtml(String(run.source_id).slice(0, 8)) + ' · ' +
+      escapeHtml(formatDate(run.started_at)) + ' · retries ' + escapeHtml(run.retry_count) +
+      '</p>' + (run.error_message ? '<small>' + escapeHtml(run.error_message) + '</small>' : '') +
+      '</div>' +
+      (["FAILED", "DEAD_LETTER"].includes(run.status)
+        ? '<button class="action-button primary" data-ops-action="recover-ingestion" data-id="' + escapeHtml(run.id) + '">Recover</button>'
+        : "") +
+      '</div>'
+    ).join("") : '<div class="empty-inline">No ingestion runs have been recorded.</div>';
+
+    $("#ingestion-failure-list").innerHTML = failures.length ? failures.map(failure =>
+      '<div class="operation-row"><div class="operation-copy"><div class="operation-title"><strong>' +
+      escapeHtml(failure.scope_key) + '</strong><span class="status-chip ' +
+      escapeHtml(String(failure.status).toLowerCase()) + '">' + escapeHtml(failure.status) + '</span></div>' +
+      '<p>' + escapeHtml(failure.source_native_id || "No native ID") + ' · ' +
+      escapeHtml(failure.error_type) + ' · ' + escapeHtml(formatDate(failure.created_at)) + '</p>' +
+      '<small>' + escapeHtml(failure.error_message) + '</small></div>' +
+      (failure.status !== "RESOLVED"
+        ? '<button class="action-button" data-ops-action="resolve-failure" data-id="' + escapeHtml(failure.id) + '">Resolve</button>'
+        : "") +
+      '</div>'
+    ).join("") : '<div class="empty-inline">No quarantined failures are recorded.</div>';
+
+    $("#recommendation-job-list").innerHTML = jobs.length ? jobs.map(job =>
+      '<div class="operation-row"><div class="operation-copy"><div class="operation-title"><strong>' +
+      escapeHtml(String(job.user_id).slice(0, 8)) + ' · ' + escapeHtml(job.recommendation_date) +
+      '</strong><span class="status-chip ' + escapeHtml(String(job.status).toLowerCase()) + '">' +
+      escapeHtml(job.status) + '</span></div><p>' + escapeHtml(job.current_step) +
+      ' · retries ' + escapeHtml(job.retry_count) +
+      (job.next_retry_at ? ' · next retry ' + escapeHtml(formatDate(job.next_retry_at)) : "") +
+      '</p>' + (job.error_message ? '<small>' + escapeHtml(job.error_message) + '</small>' : '') +
+      '</div>' +
+      (["FAILED", "DEAD_LETTER"].includes(job.status)
+        ? '<button class="action-button primary" data-ops-action="recover-recommendation" data-id="' + escapeHtml(job.id) + '">Recover</button>'
+        : "") +
+      '</div>'
+    ).join("") : '<div class="empty-inline">No recommendation jobs have been recorded.</div>';
+  }
+
+  async function loadOperations() {
+    const token = $("#ops-admin-token").value.trim();
+    if (!token) {
+      showToast("Enter SIGNAL_ADMIN_TOKEN.", "error");
+      return;
+    }
+    state.adminToken = token;
+    $("#operations-status").textContent = "Loading protected operational state…";
+    try {
+      const [ingestionRuns, ingestionFailures, recommendationJobs] = await Promise.all([
+        adminApi("/admin/ingestion-runs?limit=30"),
+        adminApi("/admin/ingestion-failures?limit=30"),
+        adminApi("/admin/recommendation-jobs?limit=30")
+      ]);
+      state.operations = {
+        ingestionRuns: ingestionRuns || [],
+        ingestionFailures: ingestionFailures || [],
+        recommendationJobs: recommendationJobs || []
+      };
+      $("#operations-status").textContent =
+        state.operations.ingestionRuns.length + " runs · " +
+        state.operations.ingestionFailures.length + " failures · " +
+        state.operations.recommendationJobs.length + " recommendation jobs";
+      renderOperations();
+    } catch (error) {
+      $("#operations-status").textContent = error.message;
+      showToast(error.message, "error");
+    }
+  }
+
+  async function runOperationsAction(action, id) {
+    const requests = {
+      "recover-ingestion": ["/admin/ingestion-runs/" + encodeURIComponent(id) + "/recover", "POST"],
+      "resolve-failure": ["/admin/ingestion-failures/" + encodeURIComponent(id) + "/resolve", "POST"],
+      "recover-recommendation": ["/admin/recommendation-jobs/" + encodeURIComponent(id) + "/recover", "POST"]
+    };
+    const request = requests[action];
+    if (!request) return;
+    try {
+      await adminApi(request[0], {method: request[1]});
+      showToast(action === "resolve-failure" ? "Failure marked resolved." : "Recovery action submitted.");
+      await loadOperations();
+    } catch (error) {
+      showToast(error.message, "error");
+    }
+  }
+
   function renderAll() {
     updateAccount();
     renderOverview();
@@ -661,6 +769,7 @@
     renderRecommendations();
     if (state.page === "profile") renderProfile();
     if (state.page === "activity") renderActivity();
+    if (state.page === "operations") renderOperations();
   }
 
   function bindEvents() {
@@ -729,6 +838,11 @@
     $("#signal-sort").addEventListener("change", renderExplore);
     $("#domain-filter").addEventListener("change", renderExplore);
     $("#load-candidates").addEventListener("click", loadCandidates);
+    $("#load-operations").addEventListener("click", loadOperations);
+    document.addEventListener("click", event => {
+      const action = event.target.closest("[data-ops-action]");
+      if (action) runOperationsAction(action.dataset.opsAction, action.dataset.id);
+    });
     $("#menu-button").addEventListener("keydown", event => { if (event.key === "Escape") $("#sidebar").classList.remove("open"); });
     $("#skills-list").addEventListener("change", event => {
       const select = event.target.closest("[data-skill-status]");
