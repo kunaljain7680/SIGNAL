@@ -74,6 +74,10 @@ def requeue_recommendation_job_after_profile_change(
         and started_at is not None
         and started_at > current_time - timedelta(minutes=STALE_RUNNING_JOB_MINUTES)
     ):
+        payload = dict(job.reasoning_payload or {})
+        payload["rerun_requested"] = True
+        job.reasoning_payload = payload
+        job.updated_at = current_time
         return False
     job.status = "PENDING"
     job.current_step = "INIT"
@@ -342,13 +346,18 @@ async def run_recommendation_job(
             if job is None:
                 raise LookupError("Recommendation job disappeared before publishing.")
             job.current_step = "PUBLISHING"
-            job.reasoning_payload = explanation_payload
+            rerun_requested = bool((job.reasoning_payload or {}).get("rerun_requested"))
+            job.reasoning_payload = {
+                **explanation_payload,
+                "rerun_requested": rerun_requested,
+            }
             job.updated_at = now_factory().astimezone(timezone.utc)
 
     completed_at = now_factory()
     if completed_at.tzinfo is None or completed_at.utcoffset() is None:
         completed_at = now
     completed_at = completed_at.astimezone(timezone.utc)
+    rerun_requested = False
     async with session_factory() as session:
         async with session.begin():
             job = await session.scalar(
@@ -358,12 +367,32 @@ async def run_recommendation_job(
             )
             if job is None:
                 raise LookupError("Recommendation job disappeared before completion.")
-            job.status = "COMPLETED"
-            job.current_step = "DONE"
-            job.completed_at = completed_at
-            job.next_retry_at = None
-            job.error_message = None
-            job.updated_at = completed_at
+            rerun_requested = bool((job.reasoning_payload or {}).get("rerun_requested"))
+            if rerun_requested:
+                job.status = "PENDING"
+                job.current_step = "INIT"
+                job.retry_count = 0
+                job.started_at = None
+                job.completed_at = None
+                job.next_retry_at = None
+                job.reasoning_payload = {}
+                job.error_message = None
+                job.updated_at = completed_at
+            else:
+                job.status = "COMPLETED"
+                job.current_step = "DONE"
+                job.completed_at = completed_at
+                job.next_retry_at = None
+                job.error_message = None
+                job.updated_at = completed_at
+
+    if rerun_requested:
+        return await run_recommendation_job(
+            user_id,
+            recommendation_date=run_date,
+            session_factory=session_factory,
+            now_factory=now_factory,
+        )
 
     return RecommendationJobResult(
         user_id=user_id,

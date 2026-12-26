@@ -34,10 +34,11 @@ class TestRecommendationJobRequeue(unittest.TestCase):
         self.assertIsNone(job.started_at)
         self.assertIsNone(job.completed_at)
 
-    def test_recent_running_job_is_not_scheduled_twice(self):
+    def test_recent_running_job_requests_one_refresh_after_current_run(self):
         job = self.make_job("RUNNING", NOW - timedelta(minutes=2))
         self.assertFalse(requeue_recommendation_job_after_profile_change(job, now=NOW))
         self.assertEqual(job.status, "RUNNING")
+        self.assertTrue(job.reasoning_payload["rerun_requested"])
 
     def test_stale_running_job_is_requeued(self):
         job = self.make_job("RUNNING", NOW - timedelta(minutes=31))
