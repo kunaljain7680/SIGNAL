@@ -37,7 +37,7 @@ class TestRecommendationStalenessEndpoint(unittest.TestCase):
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_user, None)
 
-    def _request(self, latest_snapshot):
+    def _request(self, *, snapshot_age_days=1, snapshot_is_latest=True):
         technology_id = uuid.uuid4()
         recommendation_snapshot_id = uuid.uuid4()
         now = datetime.now(timezone.utc)
@@ -63,6 +63,20 @@ class TestRecommendationStalenessEndpoint(unittest.TestCase):
             domain_tags=["backend"],
         )
 
+        latest_snapshot = None
+        if snapshot_age_days is not None:
+            latest_snapshot = SimpleNamespace(
+                id=(
+                    recommendation_snapshot_id
+                    if snapshot_is_latest
+                    else uuid.uuid4()
+                ),
+                technology_id=technology_id,
+                computed_at=now - timedelta(days=snapshot_age_days),
+                window_end=now - timedelta(days=snapshot_age_days),
+                formula_version="signal_v1",
+            )
+
         recommendation_result = MagicMock()
         recommendation_result.all.return_value = [(recommendation, technology)]
         snapshots_result = MagicMock()
@@ -76,54 +90,23 @@ class TestRecommendationStalenessEndpoint(unittest.TestCase):
 
         response = self.client.get("/recommendations/")
         self.assertEqual(response.status_code, 200, response.text)
-        return response.json()[0], technology_id, recommendation_snapshot_id, now
+        return response.json()[0]
 
     def test_recent_recommendation_using_latest_snapshot_is_not_stale(self):
-        data, technology_id, snapshot_id, now = self._request(
-            SimpleNamespace(
-                id=None,
-                technology_id=None,
-                computed_at=now_placeholder(),
-                window_end=now_placeholder(),
-                formula_version="signal_v1",
-            )
-        )
-        # Rebuild with matching IDs after generating the recommendation fixture.
-        self.assertIsNotNone(data["stale"])
+        data = self._request(snapshot_age_days=1, snapshot_is_latest=True)
+        self.assertFalse(data["stale"])
 
     def test_newer_snapshot_marks_saved_recommendation_stale(self):
-        now = datetime.now(timezone.utc)
-        data, _, _, _ = self._request(
-            SimpleNamespace(
-                id=uuid.uuid4(),
-                technology_id=uuid.uuid4(),
-                computed_at=now,
-                window_end=now,
-                formula_version="signal_v1",
-            )
-        )
+        data = self._request(snapshot_age_days=0, snapshot_is_latest=False)
         self.assertTrue(data["stale"])
 
     def test_snapshot_older_than_freshness_window_is_stale(self):
-        now = datetime.now(timezone.utc)
-        data, _, _, _ = self._request(
-            SimpleNamespace(
-                id=None,
-                technology_id=uuid.uuid4(),
-                computed_at=now - timedelta(days=8),
-                window_end=now - timedelta(days=8),
-                formula_version="signal_v1",
-            )
-        )
+        data = self._request(snapshot_age_days=8, snapshot_is_latest=True)
         self.assertTrue(data["stale"])
 
     def test_missing_snapshot_is_stale(self):
-        data, _, _, _ = self._request(None)
+        data = self._request(snapshot_age_days=None)
         self.assertTrue(data["stale"])
-
-
-def now_placeholder():
-    return datetime.now(timezone.utc)
 
 
 if __name__ == "__main__":

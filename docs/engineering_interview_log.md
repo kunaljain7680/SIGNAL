@@ -142,7 +142,7 @@ These deployment and live-provider checks are not claimed complete merely becaus
 - **Adjacency bootstrap:** `c5a71f9d2e40` seeds 16 manually selected technology relationships (backend frameworks/languages, AI tooling, container orchestration, frontend and infrastructure pairs) for the skill-adjacency relevance stage.
 - **Ingestion crash recovery:** The scheduler now marks PENDING/FETCHING/RETRYING runs older than the 20-minute stale window FAILED, clears next_retry_at and recalculates source health. The window is longer than the maximum configured three-step backoff plus normal request time.
 - **Recommendation recovery:** The bounded recommendation worker also discovers due RETRYING/PENDING jobs and stale RUNNING jobs, then resumes them through the same user/date idempotency key.
-- **Learning completion semantics:** `marked_learning` sets UserSkill to pending; `completed_learning` sets it to mastered. This aligns the feedback action with the recommendation engine's mastered-skill exclusion.
+- **Learning completion semantics:** `marked_learning` sets UserSkill to pending; `completed_learning` sets it to current, the existing mastered/current state in the model. This aligns the feedback action with the recommendation engine's mastered-skill exclusion.
 
 ### Final integration hardening
 
@@ -156,3 +156,11 @@ These deployment and live-provider checks are not claimed complete merely becaus
 
 - The PostgreSQL migration for curated technology relationships used SQLAlchemy `text()` bind parameters for floating-point strengths without explicit SQL types. asyncpg inferred the strength placeholders as text in the UNION query, so PostgreSQL rejected insertion into the `double precision` column.
 - Corrected all 16 strength expressions with explicit `CAST(... AS DOUBLE PRECISION)` and added a regression assertion to the migration test. This keeps the manually curated adjacency data unchanged while making the migration's parameter type unambiguous.
+
+
+### 2026-12-26 — Recommendation freshness and PostgreSQL acceptance gates
+
+- **Stale recommendation contract:** added a `stale` field to recommendation API responses. A saved recommendation is stale when its latest `signal_v1` snapshot is missing, older than the configurable seven-day default, or no longer the latest snapshot referenced by the recommendation. The read endpoint only compares persisted IDs/timestamps; it does not run scoring or recompute recommendations.
+- **Frontend:** stale recommendations now display a visible STALE marker with a tooltip explaining the freshness boundary.
+- **PostgreSQL acceptance:** added a real transaction rollback test that injects a failure during the second signal-snapshot insert and verifies that no partial snapshot batch persists. Added a 1,000-event runner burst executed concurrently with an independent one-event source run; both run records and event counts must complete within the bounded timeout.
+- **CI:** the PostgreSQL acceptance checks are enabled only in the pgvector-backed test workflow via `SIGNAL_RUN_POSTGRES_ACCEPTANCE=1`; they can also be enabled locally against the user's configured test database.
