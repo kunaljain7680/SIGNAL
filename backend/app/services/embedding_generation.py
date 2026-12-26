@@ -39,7 +39,12 @@ async def embed_pending_event_summaries(
 
     result = await db.scalars(
         select(NormalizedEvent)
-        .where(NormalizedEvent.summary_embedding.is_(None))
+        .where(
+            NormalizedEvent.summary_embedding.is_(None),
+            NormalizedEvent.event_type.in_(
+                ("discussion_mention", "release_announcement", "job_posting")
+            ),
+        )
         .order_by(NormalizedEvent.normalized_at.asc(), NormalizedEvent.id.asc())
         .limit(limit)
         .with_for_update(skip_locked=True)

@@ -284,7 +284,9 @@ def _source_reports(
 
 
 def _event_activity(
-    technology_rows: list[tuple[str, str, datetime, str, dict[str, Any]]],
+    technology_rows: list[
+        tuple[str, str, datetime, str, dict[str, Any], uuid.UUID | None]
+    ],
 ) -> dict[str, list[tuple[datetime, float]]]:
     activity: dict[str, list[tuple[datetime, float]]] = {
         "hn": [],
@@ -293,15 +295,38 @@ def _event_activity(
     }
     github_snapshots: dict[str, list[tuple[datetime, dict[str, Any]]]] = {}
     topic_snapshots: dict[str, list[tuple[datetime, dict[str, Any]]]] = {}
+    clustered_source_events: set[tuple[str, uuid.UUID]] = set()
 
-    for source_type, event_type, occurred_at, native_id, payload in technology_rows:
+    for (
+        source_type,
+        event_type,
+        occurred_at,
+        native_id,
+        payload,
+        evidence_cluster_id,
+    ) in technology_rows:
         if source_type == "hn" and event_type == "discussion_mention":
-            activity["hn"].append((occurred_at, 1.0))
+            if evidence_cluster_id is None:
+                continue
+            key = (source_type, evidence_cluster_id)
+            if key not in clustered_source_events:
+                activity["hn"].append((occurred_at, 1.0))
+                clustered_source_events.add(key)
         elif source_type == "jobs" and event_type == "job_posting":
-            activity["jobs"].append((occurred_at, 1.0))
+            if evidence_cluster_id is None:
+                continue
+            key = (source_type, evidence_cluster_id)
+            if key not in clustered_source_events:
+                activity["jobs"].append((occurred_at, 1.0))
+                clustered_source_events.add(key)
         elif source_type == "github":
             if event_type == "release_announcement":
-                activity["github"].append((occurred_at, 1.0))
+                if evidence_cluster_id is None:
+                    continue
+                key = (source_type, evidence_cluster_id)
+                if key not in clustered_source_events:
+                    activity["github"].append((occurred_at, 1.0))
+                    clustered_source_events.add(key)
             elif event_type == "repository_snapshot":
                 repo_id = str(payload.get("id") or native_id)
                 github_snapshots.setdefault(repo_id, []).append((occurred_at, payload))
@@ -415,6 +440,7 @@ async def compute_signal_snapshots(
             NormalizedEvent.occurred_at,
             SourceEvent.source_native_id,
             SourceEvent.raw_payload,
+            NormalizedEvent.evidence_cluster_id,
         )
         .join(
             SourceEvent,
@@ -430,8 +456,19 @@ async def compute_signal_snapshots(
         )
         .order_by(NormalizedEvent.occurred_at.asc())
     )
-    rows_by_technology: dict[uuid.UUID, list[tuple[str, str, datetime, str, dict[str, Any]]]] = {}
-    for technology_id, source_type, event_type, occurred_at, native_id, payload in event_result.all():
+    rows_by_technology: dict[
+        uuid.UUID,
+        list[tuple[str, str, datetime, str, dict[str, Any], uuid.UUID | None]],
+    ] = {}
+    for (
+        technology_id,
+        source_type,
+        event_type,
+        occurred_at,
+        native_id,
+        payload,
+        evidence_cluster_id,
+    ) in event_result.all():
         if technology_id is None or source_type not in SOURCE_TYPES:
             continue
         if not isinstance(payload, dict):
@@ -443,6 +480,7 @@ async def compute_signal_snapshots(
                 _utc(occurred_at),
                 native_id,
                 payload,
+                evidence_cluster_id,
             )
         )
 

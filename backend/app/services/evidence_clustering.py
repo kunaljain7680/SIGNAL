@@ -51,6 +51,9 @@ async def cluster_pending_evidence(
             NormalizedEvent.resolved_technology_id.is_not(None),
             NormalizedEvent.summary_embedding.is_not(None),
             NormalizedEvent.evidence_cluster_id.is_(None),
+            NormalizedEvent.event_type.in_(
+                ("discussion_mention", "release_announcement", "job_posting")
+            ),
         )
         .order_by(NormalizedEvent.occurred_at.asc(), NormalizedEvent.id.asc())
         .limit(limit)
