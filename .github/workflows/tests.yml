@@ -33,6 +33,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://signal_user:signal_password@127.0.0.1:5432/signal_db
       PYTHONPATH: backend
+      SIGNAL_RUN_POSTGRES_ACCEPTANCE: "1"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

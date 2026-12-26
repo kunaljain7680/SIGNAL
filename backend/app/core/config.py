@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str | None = None
     JWT_ALGORITHM: str = "HS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    RECOMMENDATION_STALE_AFTER_DAYS: int = 7
 
     GEMINI_EMBEDDING_DIMENSIONS: int = 768
 

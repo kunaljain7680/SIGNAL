@@ -197,6 +197,7 @@ h1 em { font-style: normal; color: #a594ff; }
 .category-badge.watch { color: #b9a7ff; background: rgba(146,117,255,.12); border: 1px solid rgba(146,117,255,.2); }
 .category-badge.later { color: #a6b2ca; background: rgba(166,178,202,.08); border: 1px solid rgba(166,178,202,.15); }
 .category-badge.hype { color: #f2c57b; background: rgba(244,199,123,.1); border: 1px solid rgba(244,199,123,.22); }
+.stale-badge { align-self: flex-start; padding: 5px 7px; border: 1px solid rgba(244,199,123,.22); border-radius: 6px; color: #e9c47f; background: rgba(244,199,123,.07); font: 8px "DM Mono",monospace; letter-spacing: .06em; }
 .recommendation-scores { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; margin: 15px 0 11px; }
 .score-mini { padding: 8px; border-radius: 8px; background: rgba(255,255,255,.03); }
 .score-mini small { display: block; color: #7b849f; font: 8px "DM Mono",monospace; margin-bottom: 4px; }

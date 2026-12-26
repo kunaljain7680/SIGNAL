@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_user
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.recommendation import Recommendation
 from app.models.recommendation_history import RecommendationHistory
+from app.models.signal_snapshot import SignalSnapshot
 from app.models.technology import Technology
 from app.models.user import User
 from app.schemas.recommendation import (
@@ -19,6 +23,33 @@ from app.schemas.recommendation import (
 
 
 router = APIRouter()
+
+
+def is_recommendation_stale(
+    recommendation_snapshot_id,
+    latest_snapshot: SignalSnapshot | None,
+    *,
+    now: datetime,
+    max_age_days: int,
+) -> bool:
+    """Flag missing/outdated evidence or a recommendation built from an old snapshot."""
+    if max_age_days < 1:
+        raise ValueError("Recommendation staleness threshold must be at least one day.")
+    if latest_snapshot is None:
+        return True
+
+    computed_at = latest_snapshot.computed_at
+    if computed_at.tzinfo is None or computed_at.utcoffset() is None:
+        computed_at = computed_at.replace(tzinfo=timezone.utc)
+    current_time = now
+    if current_time.tzinfo is None or current_time.utcoffset() is None:
+        raise ValueError("Staleness comparison clock must be timezone-aware.")
+
+    if computed_at < current_time.astimezone(timezone.utc) - timedelta(days=max_age_days):
+        return True
+
+    # A new snapshot exists, but this recommendation has not been reranked against it.
+    return recommendation_snapshot_id != latest_snapshot.id
 
 
 @router.get("/", response_model=list[RecommendationResponse])
@@ -61,6 +92,28 @@ async def list_recommendations(
         .offset(offset)
     )
     result = await db.execute(statement)
+    rows = result.all()
+    if not rows:
+        return []
+
+    technology_ids = {technology.id for _, technology in rows}
+    snapshot_result = await db.execute(
+        select(SignalSnapshot)
+        .where(
+            SignalSnapshot.technology_id.in_(technology_ids),
+            SignalSnapshot.formula_version == "signal_v1",
+        )
+        .order_by(
+            SignalSnapshot.technology_id.asc(),
+            SignalSnapshot.window_end.desc(),
+            SignalSnapshot.computed_at.desc(),
+        )
+    )
+    latest_snapshot_by_technology: dict = {}
+    for snapshot in snapshot_result.scalars().all():
+        latest_snapshot_by_technology.setdefault(snapshot.technology_id, snapshot)
+
+    now = datetime.now(timezone.utc)
     return [
         RecommendationResponse(
             id=rec.id,
@@ -77,8 +130,14 @@ async def list_recommendations(
             scoring_config_version=rec.scoring_config_version,
             recommendation_date=rec.recommendation_date,
             updated_at=rec.updated_at,
+            stale=is_recommendation_stale(
+                rec.signal_snapshot_id,
+                latest_snapshot_by_technology.get(technology.id),
+                now=now,
+                max_age_days=settings.RECOMMENDATION_STALE_AFTER_DAYS,
+            ),
         )
-        for rec, technology in result.all()
+        for rec, technology in rows
     ]
 
 

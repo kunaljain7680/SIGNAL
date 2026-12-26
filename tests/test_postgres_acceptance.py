@@ -1,0 +1,189 @@
+"""PostgreSQL-backed acceptance checks for the most important Phase 10 guarantees."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+import unittest
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import delete, event, func, select
+
+from app.core.database import AsyncSessionLocal, engine
+from app.ingestion.contracts import AuthConfig, FetchResult, RateLimitConfig, RawEvent
+from app.models.ingestion_run import IngestionRun
+from app.models.signal_snapshot import SignalSnapshot
+from app.models.source import Source
+from app.models.source_event import SourceEvent
+from app.services.trend_engine import compute_signal_snapshots
+from app.workers.run_once import run_source_once
+
+
+RUN_POSTGRES_ACCEPTANCE = os.environ.get("SIGNAL_RUN_POSTGRES_ACCEPTANCE") == "1"
+
+
+class _StaticBatchConnector:
+    name = "acceptance_batch"
+    rate_limit = RateLimitConfig(min_run_interval_s=0, min_request_interval_s=0.0)
+    auth = AuthConfig(required_env=())
+
+    def __init__(self, events: list[RawEvent]) -> None:
+        self.events = events
+
+    async def scopes(self) -> list[str]:
+        return ["acceptance"]
+
+    async def fetch_since(self, scope_key: str, cursor: dict) -> FetchResult:
+        return FetchResult(events=self.events, next_cursor={"count": len(self.events)})
+
+
+@unittest.skipUnless(
+    RUN_POSTGRES_ACCEPTANCE,
+    "Set SIGNAL_RUN_POSTGRES_ACCEPTANCE=1 to run PostgreSQL acceptance tests.",
+)
+class TestPostgreSQLAcceptance(unittest.IsolatedAsyncioTestCase):
+    async def test_signal_snapshot_write_rolls_back_as_one_transaction(self) -> None:
+        now = datetime.now(timezone.utc) + timedelta(days=365)
+        window_end = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        insert_attempts = 0
+
+        class SimulatedSnapshotWriteFailure(RuntimeError):
+            pass
+
+        def fail_second_snapshot_insert(
+            connection, cursor, statement, parameters, context, executemany
+        ) -> None:
+            nonlocal insert_attempts
+            if statement.lstrip().upper().startswith("INSERT INTO SIGNAL_SNAPSHOTS"):
+                insert_attempts += 1
+                if insert_attempts == 2:
+                    raise SimulatedSnapshotWriteFailure("injected mid-batch write failure")
+
+        event.listen(engine.sync_engine, "before_cursor_execute", fail_second_snapshot_insert)
+        try:
+            with self.assertRaises(SimulatedSnapshotWriteFailure):
+                async with AsyncSessionLocal() as session:
+                    await compute_signal_snapshots(session, now=now)
+        finally:
+            event.remove(
+                engine.sync_engine,
+                "before_cursor_execute",
+                fail_second_snapshot_insert,
+            )
+
+        self.assertGreaterEqual(insert_attempts, 2)
+        async with AsyncSessionLocal() as session:
+            persisted = await session.scalar(
+                select(func.count())
+                .select_from(SignalSnapshot)
+                .where(
+                    SignalSnapshot.window_end == window_end,
+                    SignalSnapshot.formula_version == "signal_v1",
+                )
+            )
+        self.assertEqual(persisted, 0, "The failed batch must not leave a partial snapshot set.")
+
+    async def test_thousand_event_burst_does_not_block_an_independent_source_run(self) -> None:
+        source_ids = [uuid.uuid4(), uuid.uuid4()]
+        source_names = [
+            f"SIGNAL CI bulk {source_ids[0]}",
+            f"SIGNAL CI independent {source_ids[1]}",
+        ]
+        sources = [
+            Source(
+                id=source_ids[index],
+                name=source_names[index],
+                type="hn",
+                config={},
+                cursor_state={},
+                is_active=True,
+                health_status="unknown",
+            )
+            for index in range(2)
+        ]
+
+        async with AsyncSessionLocal() as session:
+            session.add_all(sources)
+            await session.commit()
+
+        bulk_events = [
+            RawEvent(
+                source_native_id=f"bulk-{source_ids[0]}-{index}",
+                raw_payload={"id": index, "kind": "bulk"},
+            )
+            for index in range(1000)
+        ]
+        independent_events = [
+            RawEvent(
+                source_native_id=f"independent-{source_ids[1]}",
+                raw_payload={"id": "independent", "kind": "independent"},
+            )
+        ]
+
+        started = time.perf_counter()
+        try:
+            outcomes = await asyncio.wait_for(
+                asyncio.gather(
+                    run_source_once(
+                        "acceptance_bulk",
+                        session_factory=AsyncSessionLocal,
+                        env={},
+                        connector=_StaticBatchConnector(bulk_events),
+                        source_identity=(source_names[0], "hn"),
+                    ),
+                    run_source_once(
+                        "acceptance_independent",
+                        session_factory=AsyncSessionLocal,
+                        env={},
+                        connector=_StaticBatchConnector(independent_events),
+                        source_identity=(source_names[1], "hn"),
+                    ),
+                ),
+                timeout=30,
+            )
+            elapsed = time.perf_counter() - started
+
+            self.assertEqual([outcome.status for outcome in outcomes], ["COMPLETED", "COMPLETED"])
+            self.assertEqual(outcomes[0].inserted_event_count, 1000)
+            self.assertEqual(outcomes[1].inserted_event_count, 1)
+            self.assertLess(elapsed, 30.0)
+
+            async with AsyncSessionLocal() as session:
+                bulk_count = await session.scalar(
+                    select(func.count())
+                    .select_from(SourceEvent)
+                    .where(SourceEvent.source_id == source_ids[0])
+                )
+                independent_count = await session.scalar(
+                    select(func.count())
+                    .select_from(SourceEvent)
+                    .where(SourceEvent.source_id == source_ids[1])
+                )
+                completed_runs = await session.scalar(
+                    select(func.count())
+                    .select_from(IngestionRun)
+                    .where(
+                        IngestionRun.source_id.in_(source_ids),
+                        IngestionRun.status == "COMPLETED",
+                    )
+                )
+
+            self.assertEqual(bulk_count, 1000)
+            self.assertEqual(independent_count, 1)
+            self.assertEqual(completed_runs, 2)
+        finally:
+            async with AsyncSessionLocal() as session:
+                async with session.begin():
+                    await session.execute(
+                        delete(IngestionRun).where(IngestionRun.source_id.in_(source_ids))
+                    )
+                    await session.execute(
+                        delete(SourceEvent).where(SourceEvent.source_id.in_(source_ids))
+                    )
+                    await session.execute(delete(Source).where(Source.id.in_(source_ids)))
+
+
+if __name__ == "__main__":
+    unittest.main()

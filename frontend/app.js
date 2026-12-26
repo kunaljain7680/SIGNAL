@@ -339,7 +339,9 @@
       '<article class="recommendation-card">' +
       '<div class="recommendation-card-top"><span class="tech-monogram">' + escapeHtml(initials(item.canonical_name)) + '</span>' +
       '<div class="recommendation-card-title"><h3>' + escapeHtml(item.canonical_name) + '</h3><small>' + escapeHtml((item.domain_tags || []).join(" · ")) + '</small></div>' +
-      '<span class="category-badge ' + categoryClass(item.category) + '">' + escapeHtml(titleCase(item.category)) + "</span></div>" +
+      '<span class="category-badge ' + categoryClass(item.category) + '">' + escapeHtml(titleCase(item.category)) + "</span>" +
+      (item.stale ? '<span class="stale-badge" title="A newer signal snapshot exists or the evidence is older than seven days.">STALE</span>' : "") +
+      "</div>" +
       '<div class="recommendation-scores">' +
       '<div class="score-mini"><small>SIGNAL</small><strong>' + Math.round(Number(item.signal_score || 0)) + "</strong></div>" +
       '<div class="score-mini"><small>RELEVANCE</small><strong>' + Math.round(Number(item.relevance_score || 0)) + "</strong></div>" +

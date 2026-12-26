@@ -19,6 +19,7 @@ class RecommendationResponse(BaseModel):
     scoring_config_version: int
     recommendation_date: date
     updated_at: datetime
+    stale: bool = False
 
 
 class RecommendationHistoryResponse(BaseModel):
