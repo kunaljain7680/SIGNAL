@@ -12,9 +12,9 @@ class CareerProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     career_goal: str | None = Field(default=None, max_length=1_000)
-    experience_level: ExperienceLevel | None = None
-    target_domains: list[str] | None = Field(default=None, max_length=30)
-    interests: list[str] | None = Field(default=None, max_length=50)
+    experience_level: ExperienceLevel = Field(default=None)
+    target_domains: list[str] = Field(default=None, max_length=30)
+    interests: list[str] = Field(default=None, max_length=50)
 
 
 class CareerProfileResponse(BaseModel):
