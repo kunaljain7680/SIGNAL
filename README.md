@@ -12,7 +12,7 @@ SIGNAL is a personalized technology-intelligence platform for software engineers
 - Versioned, reproducible multi-source trend scoring with persisted raw features, component scores, confidence and hype-risk.
 - Separate personal relevance scoring using domains, skill adjacency, learning effort, career goals and delayed feedback affinity.
 - Per-user recommendation jobs, schema-validated AI explanations, retry/backoff, dead-letter recovery and usage tracking.
-- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback and candidate review.
+- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback, taxonomy review and an authenticated operations console for run/failure/job recovery.
 
 ## System flow
 
