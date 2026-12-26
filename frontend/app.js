@@ -425,11 +425,15 @@
           context: "Requested by a signed-in user from the SIGNAL technology catalogue."
         })
       });
+      const unclassified = Number(candidate.confidence || 0) === 0 &&
+        String(candidate.reasoning || "").startsWith("Unclassified user request:");
       const statusText = candidate.status === "approved"
         ? "This request has already been reviewed."
         : candidate.status === "rejected"
           ? "This technology request was previously rejected."
-          : "Technology request classified and submitted for human review.";
+          : unclassified
+            ? "Request saved for manual review. AI classification is unavailable, so no catalogue entry was created."
+            : "Technology request classified and submitted for human review.";
       showToast(statusText);
     } catch (error) {
       showToast(error.message || "Technology request could not be submitted.", "error");

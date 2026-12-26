@@ -210,11 +210,12 @@ async def create_user_technology_candidate(
     llm_client: LLMClient | None = None,
     now_factory: Callable[[], datetime] = _now_utc,
 ) -> UserTechnologyRequestSummary:
-    """Classify an explicit user request and place it in the human-review queue.
+    """Classify an explicit user request and persist it for human review.
 
-    Search typos are handled earlier by pg_trgm. This LLM call is only for a
-    genuinely untracked name submitted by the user; it never creates or approves
-    a canonical technology.
+    pg_trgm handles spelling matches first. The LLM classifies genuinely
+    untracked terms when configured. If AI is unavailable, the request is
+    still saved as an explicitly unclassified candidate; it is never silently
+    promoted into the canonical catalogue.
     """
     mention = " ".join(mention_text.split())
     mention_key = normalize_mention_key(mention)
@@ -227,10 +228,14 @@ async def create_user_technology_candidate(
         )
     )
     if existing is not None:
+        is_unclassified = (
+            existing.confidence == 0.0
+            and (existing.reasoning or "").startswith("Unclassified user request:")
+        )
         return UserTechnologyRequestSummary(
             candidate=existing,
-            ai_configured=True,
-            classification_succeeded=True,
+            ai_configured=not is_unclassified,
+            classification_succeeded=not is_unclassified,
             already_submitted=True,
         )
 
@@ -242,64 +247,52 @@ async def create_user_technology_candidate(
         mention,
         context or "Explicit technology catalogue request from a SIGNAL user.",
     )
-    if not outcome.configured:
-        return UserTechnologyRequestSummary(
-            candidate=None,
-            ai_configured=False,
-            classification_succeeded=False,
-            already_submitted=False,
-        )
-
     classification = outcome.classification
-    if classification is None:
-        for attempt in outcome.attempts:
-            db.add(
-                LLMUsage(
-                    provider=attempt.provider,
-                    model=attempt.model,
-                    task="entity_resolution",
-                    normalized_event_id=None,
-                    technology_candidate_id=None,
-                    input_tokens=attempt.input_tokens,
-                    output_tokens=attempt.output_tokens,
-                    estimated_cost_usd=None,
-                    latency_ms=attempt.latency_ms,
-                    success=False,
-                    error_type=attempt.error_type,
-                )
-            )
-        await db.commit()
-        return UserTechnologyRequestSummary(
-            candidate=None,
-            ai_configured=True,
-            classification_succeeded=False,
-            already_submitted=False,
-        )
+    classification_succeeded = classification is not None
 
     matched_technology_id = None
-    suggested_name = (
-        classification.suggested_canonical_name.strip()
-        if classification.suggested_canonical_name
-        else None
-    )
-    if classification.is_known_alias and suggested_name:
-        matched_technology_id = await db.scalar(
-            select(Technology.id).where(
-                func.lower(Technology.canonical_name) == suggested_name.casefold(),
-                Technology.status == "active",
-            )
+    if classification is None:
+        # The user request remains actionable without pretending the AI
+        # classified it. The admin queue permits human creation/rejection.
+        suggested_name = mention
+        is_known_alias = False
+        is_new_technology = True
+        is_noise = False
+        confidence = 0.0
+        reasoning = (
+            "Unclassified user request: optional AI classification is "
+            "unavailable or returned no result. Verify the name and source "
+            "evidence before creating a canonical technology."
         )
+    else:
+        suggested_name = (
+            classification.suggested_canonical_name.strip()
+            if classification.suggested_canonical_name
+            else None
+        )
+        is_known_alias = classification.is_known_alias
+        is_new_technology = classification.is_new_technology
+        is_noise = classification.is_noise
+        confidence = classification.confidence
+        reasoning = classification.reasoning
+        if classification.is_known_alias and suggested_name:
+            matched_technology_id = await db.scalar(
+                select(Technology.id).where(
+                    func.lower(Technology.canonical_name) == suggested_name.casefold(),
+                    Technology.status == "active",
+                )
+            )
 
     candidate_insert = insert(TechnologyCandidate).values(
         mention_key=mention_key,
         mention_text=mention,
         suggested_canonical_name=suggested_name,
         matched_technology_id=matched_technology_id,
-        is_known_alias=classification.is_known_alias,
-        is_new_technology=classification.is_new_technology,
-        is_noise=classification.is_noise,
-        confidence=classification.confidence,
-        reasoning=classification.reasoning,
+        is_known_alias=is_known_alias,
+        is_new_technology=is_new_technology,
+        is_noise=is_noise,
+        confidence=confidence,
+        reasoning=reasoning,
         status="pending",
         first_normalized_event_id=None,
         occurrence_count=1,
@@ -345,8 +338,7 @@ async def create_user_technology_candidate(
         raise LookupError("Technology candidate disappeared after commit.")
     return UserTechnologyRequestSummary(
         candidate=candidate,
-        ai_configured=True,
-        classification_succeeded=True,
+        ai_configured=outcome.configured,
+        classification_succeeded=classification_succeeded,
         already_submitted=False,
     )
-

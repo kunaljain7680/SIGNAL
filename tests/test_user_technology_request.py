@@ -67,9 +67,18 @@ class TestUserTechnologyRequest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("pending", compiled.params.values())
         self.assertIn("C++", compiled.params.values())
 
-    async def test_missing_ai_provider_does_not_create_a_fake_candidate(self):
+    async def test_missing_ai_provider_saves_unclassified_request_for_manual_review(self):
         db = AsyncMock()
-        db.scalar.return_value = None
+        candidate_id = uuid.uuid4()
+        candidate = SimpleNamespace(
+            id=candidate_id,
+            status="pending",
+            confidence=0.0,
+            reasoning="Unclassified user request: optional AI classification is unavailable.",
+            is_new_technology=True,
+        )
+        db.scalar.side_effect = [None, candidate_id]
+        db.get.return_value = candidate
         classifier = SimpleNamespace(
             classify=AsyncMock(
                 return_value=SimpleNamespace(
@@ -87,10 +96,11 @@ class TestUserTechnologyRequest(unittest.IsolatedAsyncioTestCase):
             now_factory=lambda: NOW,
         )
 
-        self.assertIsNone(result.candidate)
+        self.assertEqual(result.candidate.id, candidate_id)
+        self.assertEqual(result.candidate.status, "pending")
         self.assertFalse(result.ai_configured)
         self.assertFalse(result.classification_succeeded)
-        db.commit.assert_not_awaited()
+        db.commit.assert_awaited_once()
 
 
 if __name__ == "__main__":

@@ -55,21 +55,10 @@ async def request_technology(
             detail=str(exc),
         ) from exc
 
-    if not summary.ai_configured:
+    if summary.candidate is None:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "Technology classification is unavailable because no AI provider "
-                "is configured. The request was not saved."
-            ),
-        )
-    if not summary.classification_succeeded or summary.candidate is None:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=(
-                "SIGNAL could not confidently classify this request. "
-                "No catalogue entry was created; please try again later."
-            ),
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The technology request could not be saved.",
         )
     return summary.candidate
 
