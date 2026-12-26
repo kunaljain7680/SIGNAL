@@ -2,7 +2,7 @@ import unittest
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from sqlalchemy.dialects import postgresql
 
@@ -40,7 +40,11 @@ class FakeTechnologyClassifier:
 
 class TestUserTechnologyRequest(unittest.IsolatedAsyncioTestCase):
     async def test_new_technology_request_is_classified_and_queued_for_review(self):
-        db = AsyncMock()
+        db = MagicMock()
+        db.scalar = AsyncMock()
+        db.get = AsyncMock()
+        db.commit = AsyncMock()
+        db.add = MagicMock()
         candidate_id = uuid.uuid4()
         candidate = SimpleNamespace(id=candidate_id, status="pending")
         db.scalar.side_effect = [None, candidate_id]
@@ -68,7 +72,11 @@ class TestUserTechnologyRequest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("C++", compiled.params.values())
 
     async def test_missing_ai_provider_saves_unclassified_request_for_manual_review(self):
-        db = AsyncMock()
+        db = MagicMock()
+        db.scalar = AsyncMock()
+        db.get = AsyncMock()
+        db.commit = AsyncMock()
+        db.add = MagicMock()
         candidate_id = uuid.uuid4()
         candidate = SimpleNamespace(
             id=candidate_id,
