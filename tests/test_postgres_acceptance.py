@@ -14,11 +14,15 @@ from sqlalchemy import delete, event, func, select
 from app.core.database import AsyncSessionLocal, engine
 from app.ingestion.contracts import AuthConfig, FetchResult, RateLimitConfig, RawEvent
 from app.models.ingestion_run import IngestionRun
+from app.models.user import User
+from app.models.career_profile import CareerProfile
+from app.models.recommendation_job import RecommendationJob
 from app.models.signal_snapshot import SignalSnapshot
 from app.models.source import Source
 from app.models.source_event import SourceEvent
 from app.services.trend_engine import compute_signal_snapshots
 from app.workers.run_once import run_source_once
+from app.workers.recommendation_job_runner import run_recommendation_job
 
 
 RUN_POSTGRES_ACCEPTANCE = os.environ.get("SIGNAL_RUN_POSTGRES_ACCEPTANCE") == "1"
@@ -48,6 +52,74 @@ class TestPostgreSQLAcceptance(unittest.IsolatedAsyncioTestCase):
         # Each IsolatedAsyncioTestCase method runs on a new event loop.
         # Dispose pooled asyncpg connections before that loop is closed.
         await engine.dispose()
+
+    async def test_concurrent_same_user_date_jobs_create_one_database_job(self) -> None:
+        user_id = uuid.uuid4()
+        run_date = datetime.now(timezone.utc).date()
+        email = f"signal-acceptance-{user_id}@example.test"
+
+        async with AsyncSessionLocal() as session:
+            async with session.begin():
+                session.add(
+                    User(
+                        id=user_id,
+                        email=email,
+                        password_hash="acceptance-only-not-a-login-hash",
+                        is_active=True,
+                    )
+                )
+                session.add(
+                    CareerProfile(
+                        user_id=user_id,
+                        career_goal="Backend engineering",
+                        experience_level="junior",
+                        target_domains=["backend"],
+                        interests=["backend"],
+                    )
+                )
+
+        try:
+            results = await asyncio.wait_for(
+                asyncio.gather(
+                    run_recommendation_job(
+                        user_id,
+                        recommendation_date=run_date,
+                        session_factory=AsyncSessionLocal,
+                    ),
+                    run_recommendation_job(
+                        user_id,
+                        recommendation_date=run_date,
+                        session_factory=AsyncSessionLocal,
+                    ),
+                ),
+                timeout=30,
+            )
+
+            self.assertTrue(
+                all(result.status in {"RUNNING", "COMPLETED"} for result in results)
+            )
+            async with AsyncSessionLocal() as session:
+                rows = await session.scalars(
+                    select(RecommendationJob).where(
+                        RecommendationJob.user_id == user_id,
+                        RecommendationJob.recommendation_date == run_date,
+                    )
+                )
+                jobs = list(rows)
+                self.assertEqual(len(jobs), 1)
+                self.assertEqual(jobs[0].status, "COMPLETED")
+                self.assertEqual(jobs[0].idempotency_key, f"rec_{user_id}_{run_date.isoformat()}")
+        finally:
+            async with AsyncSessionLocal() as session:
+                async with session.begin():
+                    await session.execute(
+                        delete(RecommendationJob).where(RecommendationJob.user_id == user_id)
+                    )
+                    await session.execute(
+                        delete(CareerProfile).where(CareerProfile.user_id == user_id)
+                    )
+                    await session.execute(delete(User).where(User.id == user_id))
+
 
     async def test_signal_snapshot_write_rolls_back_as_one_transaction(self) -> None:
         now = datetime.now(timezone.utc) + timedelta(days=365)

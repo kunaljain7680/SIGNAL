@@ -52,6 +52,81 @@ class TestRecommendationExplanationClient(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result.explanation)
         self.assertEqual(result.attempts, ())
 
+    async def test_gemini_failures_fall_back_to_groq(self):
+        valid = {
+            "headline": "A growing developer tool",
+            "why_trending": "Stored evidence shows increased activity across sources.",
+            "why_relevant": "Its backend tags overlap with the saved career profile.",
+            "what_to_watch": "Watch for continued source agreement in the next window.",
+        }
+        calls = []
+
+        async def handler(request):
+            calls.append(str(request.url))
+            if "generativelanguage.googleapis.com" in str(request.url):
+                return httpx.Response(503, json={"error": {"message": "temporary"}})
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": __import__("json").dumps(valid)}}],
+                    "usage": {"prompt_tokens": 90, "completion_tokens": 45},
+                },
+            )
+
+        settings = SimpleNamespace(
+            GEMINI_API_KEY="gemini-test",
+            GROQ_API_KEY="groq-test",
+            GEMINI_ENTITY_MODEL="gemini-3.8-flash",
+            GROQ_ENTITY_MODEL="openai/gpt-oss-120b",
+        )
+        client = RecommendationExplanationClient(
+            settings_object=settings,
+            retry_delay_s=0,
+            client_factory=lambda timeout: httpx.AsyncClient(
+                transport=httpx.MockTransport(handler),
+                timeout=timeout,
+            ),
+        )
+
+        result = await client.explain({"technology": "FastAPI", "signal_score": 80})
+
+        self.assertTrue(result.configured)
+        self.assertEqual(result.explanation.headline, "A growing developer tool")
+        self.assertEqual([attempt.provider for attempt in result.attempts], [
+            "gemini", "gemini", "groq"
+        ])
+        self.assertFalse(result.attempts[0].success)
+        self.assertFalse(result.attempts[1].success)
+        self.assertTrue(result.attempts[2].success)
+        self.assertEqual(len(calls), 3)
+
+    async def test_all_provider_failures_return_without_raising_for_template_fallback(self):
+        async def handler(request):
+            return httpx.Response(503, json={"error": {"message": "temporary"}})
+
+        settings = SimpleNamespace(
+            GEMINI_API_KEY="gemini-test",
+            GROQ_API_KEY="groq-test",
+            GEMINI_ENTITY_MODEL="gemini-3.8-flash",
+            GROQ_ENTITY_MODEL="openai/gpt-oss-120b",
+        )
+        client = RecommendationExplanationClient(
+            settings_object=settings,
+            retry_delay_s=0,
+            client_factory=lambda timeout: httpx.AsyncClient(
+                transport=httpx.MockTransport(handler),
+                timeout=timeout,
+            ),
+        )
+
+        result = await client.explain({"technology": "FastAPI", "signal_score": 80})
+
+        self.assertTrue(result.configured)
+        self.assertIsNone(result.explanation)
+        self.assertEqual(len(result.attempts), 4)
+        self.assertTrue(all(not attempt.success for attempt in result.attempts))
+
+
     async def test_gemini_json_response_is_validated(self):
         response_json = {
             "candidates": [
