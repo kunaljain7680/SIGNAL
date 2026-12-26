@@ -712,7 +712,7 @@ async def run_source_once(
     if preflight_failed:
         final_step = "PREFLIGHT"
     else:
-        final_step = "FAILED" if final_status == "FAILED" else "COMPLETED"
+        final_step = "FAILED" if final_status != "COMPLETED" else "COMPLETED"
     await _finalize_run(
         run_id=run_id,
         source_id=context.id,
@@ -724,12 +724,15 @@ async def run_source_once(
     )
 
     logger.info(
-        "%s run %s finished with status %s (%d inserted, %d skipped).",
+        "%s run %s finished with status %s "
+        "(%d inserted, %d skipped, %d quarantined, %d retries).",
         connector_name,
         run_id,
         final_status,
         inserted_total,
         skipped_total,
+        quarantined_total,
+        run_retry_count,
     )
     return RunOutcome(
         connector_name=connector_name,
@@ -762,7 +765,8 @@ async def _async_main(connector_name: str) -> int:
         f"source={outcome.source_name} connector={outcome.connector_name} "
         f"status={outcome.status} run_id={outcome.run_id} "
         f"inserted_events={outcome.inserted_event_count} "
-        f"skipped_native_ids={outcome.skipped_native_id_count}"
+        f"skipped_native_ids={outcome.skipped_native_id_count} "
+        f"quarantined_events={outcome.quarantined_event_count}"
     )
     if outcome.error_message:
         print(outcome.error_message)
