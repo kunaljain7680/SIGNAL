@@ -135,3 +135,11 @@ This is a running record of engineering issues encountered while implementing SI
 - Deploy the Render/Supabase blueprint, set exact CORS/API origins and verify the live interviewer walkthrough.
 
 These deployment and live-provider checks are not claimed complete merely because a unit-test workflow passes.
+
+### Taxonomy bootstrap and stale worker recovery (2026-12-26)
+
+- **Alias bootstrap:** `b8f31c6a9d42` seeds 49 conservative canonical names and common variants across the 28-technology catalogue. Inserts are conflict-safe and the downgrade intentionally does not delete owner-maintained taxonomy data.
+- **Adjacency bootstrap:** `c5a71f9d2e40` seeds 16 manually selected technology relationships (backend frameworks/languages, AI tooling, container orchestration, frontend and infrastructure pairs) for the skill-adjacency relevance stage.
+- **Ingestion crash recovery:** The scheduler now marks PENDING/FETCHING/RETRYING runs older than the 20-minute stale window FAILED, clears next_retry_at and recalculates source health. The window is longer than the maximum configured three-step backoff plus normal request time.
+- **Recommendation recovery:** The bounded recommendation worker also discovers due RETRYING/PENDING jobs and stale RUNNING jobs, then resumes them through the same user/date idempotency key.
+- **Learning completion semantics:** `marked_learning` sets UserSkill to pending; `completed_learning` sets it to mastered. This aligns the feedback action with the recommendation engine's mastered-skill exclusion.
