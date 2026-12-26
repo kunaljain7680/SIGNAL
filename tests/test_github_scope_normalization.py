@@ -251,7 +251,7 @@ class TestGitHubScopedNormalization(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(inserted, 0)
-        mock_db.execute.assert_awaited_once()
+        self.assertEqual(mock_db.execute.await_count, 2)
         mock_db.commit.assert_not_awaited()
 
     async def test_large_pending_set_uses_bounded_insert_batches(self):
