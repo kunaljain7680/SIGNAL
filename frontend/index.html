@@ -148,14 +148,15 @@
             <select id="signal-sort" class="select-control"><option value="score">Sort: Signal strength</option><option value="name">Sort: Name</option><option value="confidence">Sort: Confidence</option></select>
             <select id="domain-filter" class="select-control"><option value="">All domains</option></select>
           </div>
-          <div class="results-meta"><span id="explore-result-count">Loading catalogue…</span><span>SELECT A TECHNOLOGY TO INSPECT</span></div>
+          <div class="results-meta"><span id="explore-result-count">Loading catalogue…</span><span>CURATED CATALOGUE · EXPANDS THROUGH REVIEW</span></div>
+          <div id="technology-request-status" class="auth-password-hint" role="status" aria-live="polite"></div>
           <div class="technology-grid" id="technology-grid"><div class="empty-inline">Loading technologies…</div></div>
         </section>
 
         <section class="page" id="page-recommendations">
           <div class="page-heading page-heading-small">
             <div><div class="eyebrow"><span class="eyebrow-line"></span> PERSONALIZED DIRECTION</div><h1>Your next <em>move.</em></h1><p class="page-subtitle">A relevance-aware shortlist backed by saved signal snapshots, your skills and your career profile.</p></div>
-            <div class="heading-actions"><button class="button button-secondary" data-page="profile">Edit profile <span>↗</span></button></div>
+            <div class="heading-actions"><button class="button button-secondary" data-page="profile">Edit profile <span>↗</span></button><button class="button button-primary" id="recommendation-refresh">Refresh radar <span>↻</span></button></div>
           </div>
           <div class="recommendation-tabs" id="recommendation-tabs">
             <button class="filter-tab active" data-category="">All <span id="tab-all">—</span></button>

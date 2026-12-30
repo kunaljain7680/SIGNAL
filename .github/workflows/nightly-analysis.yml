@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "43 1 * * *"
   workflow_dispatch:
+    inputs:
+      include_ingestion:
+        description: "Attempt due source ingestion before analysis"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -36,4 +42,9 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Run persisted normalization, scoring, affinity and recommendation stages
         working-directory: backend
-        run: python scripts/run_signal_pipeline.py --batch-size 200
+        run: |
+          if [ "${{ inputs.include_ingestion }}" = "true" ]; then
+            python scripts/run_signal_pipeline.py --ingest --batch-size 200
+          else
+            python scripts/run_signal_pipeline.py --batch-size 200
+          fi

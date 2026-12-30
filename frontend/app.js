@@ -178,28 +178,28 @@
       updateAccount();
       return;
     }
-    try {
-      const [profile, skills, recommendations, history, recommendationJob] = await Promise.all([
-        api("/me/profile"),
-        api("/me/skills"),
-        api("/recommendations/?limit=100"),
-        api("/recommendations/history?limit=50"),
-        api("/recommendations/jobs/latest")
-      ]);
-      state.profile = profile;
-      state.skills = skills || [];
-      state.recommendations = recommendations || [];
-      state.history = history || [];
-      state.recommendationJob = recommendationJob || null;
-      updateAccount();
-    } catch (error) {
-      if (error.status === 401) {
-        clearSession();
-        showToast("Your session expired. Please sign in again.", "error");
-      } else {
-        showToast(error.message, "error");
-      }
+    const entries = await Promise.allSettled([
+      api("/me/profile"),
+      api("/me/skills"),
+      api("/recommendations/?limit=100"),
+      api("/recommendations/history?limit=50"),
+      api("/recommendations/jobs/latest")
+    ]);
+    const unauthorized = entries.find(entry => entry.status === "rejected" && entry.reason?.status === 401);
+    if (unauthorized) {
+      clearSession();
+      showToast("Your session expired. Please sign in again.", "error");
+      return;
     }
+    const [profile, skills, recommendations, history, recommendationJob] = entries;
+    if (profile.status === "fulfilled") state.profile = profile.value;
+    if (skills.status === "fulfilled") state.skills = Array.isArray(skills.value) ? skills.value : [];
+    if (recommendations.status === "fulfilled") state.recommendations = Array.isArray(recommendations.value) ? recommendations.value : [];
+    if (history.status === "fulfilled") state.history = Array.isArray(history.value) ? history.value : [];
+    if (recommendationJob.status === "fulfilled") state.recommendationJob = recommendationJob.value || null;
+    const failed = entries.find(entry => entry.status === "rejected");
+    updateAccount();
+    if (failed) showToast(failed.reason?.message || "Some personal data could not be loaded.", "error");
   }
 
   async function refreshAll() {
@@ -225,7 +225,7 @@
     $("#top-login-button").textContent = state.user ? "Sign out ↗" : "Sign in ↗";
     $("#recommendation-count").textContent = state.recommendations.length || "—";
     $("#greeting-title").innerHTML = state.user
-      ? "Welcome back.<br><em>Stay ahead of the curve.</em>"
+      ? "Welcome back, " + escapeHtml(state.user.display_name || "there") + ".<br><em>Stay ahead of the curve.</em>"
       : "See the signal.<br><em>Skip the noise.</em>";
   }
 
@@ -603,6 +603,7 @@
       localStorage.setItem("signal.access_token", state.token);
       closeModals();
       await loadPersonalData();
+      await ensureRecommendations();
       renderAll();
       showToast("Signed in. Your personal radar is ready.");
     } catch (error) {
@@ -615,8 +616,8 @@
 
   async function watchRecommendationJob() {
     if (!state.token) return;
-    for (let attempt = 0; attempt < 24; attempt += 1) {
-      await new Promise(resolve => window.setTimeout(resolve, 750));
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      await new Promise(resolve => window.setTimeout(resolve, 1000));
       try {
         const [job, recommendations, history] = await Promise.all([
           api("/recommendations/jobs/latest"),
@@ -639,6 +640,38 @@
         showToast(error.message || "Unable to check recommendation status.", "error");
         return;
       }
+    }
+  }
+
+  async function ensureRecommendations() {
+    if (!state.token) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const job = state.recommendationJob;
+    const needsRun = !job || job.recommendation_date !== today ||
+      ["PENDING", "FAILED", "DEAD_LETTER"].includes(job.status);
+    if (!needsRun) return;
+    try {
+      state.recommendationJob = await api("/recommendations/refresh", {method: "POST"});
+      renderRecommendations();
+      void watchRecommendationJob();
+    } catch (error) {
+      showToast(error.message || "Could not queue recommendation generation.", "error");
+    }
+  }
+
+  async function refreshRecommendations() {
+    if (!state.token) return showAuth("login");
+    const button = $("#recommendation-refresh");
+    if (button) button.disabled = true;
+    try {
+      state.recommendationJob = await api("/recommendations/refresh", {method: "POST"});
+      renderRecommendations();
+      showToast("Recommendation refresh queued. Your saved results remain available.");
+      void watchRecommendationJob();
+    } catch (error) {
+      showToast(error.message || "Could not queue recommendation refresh.", "error");
+    } finally {
+      if (button) button.disabled = false;
     }
   }
 
@@ -1105,6 +1138,7 @@
     $("#technology-search").addEventListener("input", scheduleTechnologySearch);
     $("#signal-sort").addEventListener("change", renderExplore);
     $("#domain-filter").addEventListener("change", renderExplore);
+    $("#recommendation-refresh").addEventListener("click", refreshRecommendations);
     $("#load-candidates").addEventListener("click", loadCandidates);
     $("#load-operations").addEventListener("click", loadOperations);
     document.addEventListener("click", event => {
@@ -1151,17 +1185,16 @@
     if (state.token) {
       try {
         state.user = await api("/auth/me");
-        state.profile = await api("/me/profile");
-        const user = await api("/me/skills");
-        state.skills = user || [];
       } catch (error) {
         if (error.status === 401) clearSession();
+        else showToast(error.message || "Could not restore the signed-in account.", "error");
       }
     }
     try {
       await loadHealth();
       await loadCatalogue();
       await loadPersonalData();
+      await ensureRecommendations();
       renderAll();
     } catch (error) {
       $("#signal-bars").innerHTML = '<div class="empty-inline">Connect to the SIGNAL API at ' + escapeHtml(API_BASE) + " to load real data.</div>";

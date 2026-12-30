@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,7 @@ from app.models.recommendation_history import RecommendationHistory
 from app.models.signal_snapshot import SignalSnapshot
 from app.models.technology import Technology
 from app.models.user import User
+from app.workers.recommendation_job_runner import enqueue_recommendation_job, run_recommendation_job
 from app.schemas.recommendation import (
     RecommendationHistoryResponse,
     RecommendationResponse,
@@ -54,6 +55,31 @@ def is_recommendation_stale(
     return recommendation_snapshot_id != latest_snapshot.id
 
 
+
+@router.post("/refresh", response_model=RecommendationJobStatusResponse, status_code=status.HTTP_202_ACCEPTED)
+async def refresh_recommendations(
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Queue or requeue this user's durable daily recommendation job."""
+    recommendation_date, should_run = await enqueue_recommendation_job(db, user.id)
+    await db.commit()
+    job = await db.scalar(
+        select(RecommendationJob).where(
+            RecommendationJob.user_id == user.id,
+            RecommendationJob.recommendation_date == recommendation_date,
+        )
+    )
+    if job is None:
+        raise HTTPException(status_code=500, detail="Recommendation job could not be loaded after enqueue.")
+    if should_run:
+        background_tasks.add_task(
+            run_recommendation_job,
+            user.id,
+            recommendation_date=recommendation_date,
+        )
+    return job
 
 
 @router.get("/jobs/latest", response_model=RecommendationJobStatusResponse | None)
