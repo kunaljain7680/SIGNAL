@@ -548,3 +548,57 @@ html[data-theme="light"] .field-hint { color: #626d85; }
   border-radius: 8px;
   background: rgba(146,117,255,.06);
 }
+
+
+/* Personalization-first radar and catalogue-backed profile domain suggestions. */
+.domain-suggestions-wrap { display: grid; gap: 9px; }
+.domain-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.domain-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid rgba(154, 164, 196, .24);
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: rgba(122, 105, 205, .08);
+  color: #c3cbe0;
+  font: 500 10px "DM Sans", sans-serif;
+  cursor: pointer;
+}
+.domain-suggestion small {
+  color: #8995b6;
+  font: 10px "DM Mono", monospace;
+}
+.domain-suggestion:hover,
+.domain-suggestion.active {
+  border-color: rgba(164, 139, 255, .75);
+  background: rgba(130, 105, 225, .2);
+  color: #f1edff;
+}
+.recommendation-fit-note {
+  margin: 0 0 14px;
+  border-left: 2px solid rgba(163, 137, 255, .75);
+  padding: 9px 12px;
+  background: rgba(124, 102, 209, .08);
+  color: #c0c9df;
+  font-size: 11px;
+  line-height: 1.55;
+}
+html[data-theme="light"] .domain-suggestion {
+  border-color: rgba(70, 81, 112, .2);
+  background: rgba(111, 93, 190, .06);
+  color: #454b63;
+}
+html[data-theme="light"] .domain-suggestion.active {
+  border-color: rgba(111, 93, 190, .55);
+  background: rgba(111, 93, 190, .12);
+  color: #33285d;
+}
+html[data-theme="light"] .recommendation-fit-note {
+  background: rgba(111, 93, 190, .06);
+  color: #535b73;
+}
