@@ -19,13 +19,23 @@ class TestDeferredEmailAuthMigration(unittest.TestCase):
         cls.module = ast.parse(cls.source)
 
     def test_migration_follows_the_email_auth_migration(self):
-        assignments = {
-            target.id: ast.literal_eval(node.value)
-            for node in self.module.body
-            if isinstance(node, ast.Assign)
-            for target in node.targets
-            if isinstance(target, ast.Name) and target.id in {"revision", "down_revision"}
-        }
+        assignments = {}
+        for node in self.module.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id in {
+                        "revision",
+                        "down_revision",
+                    }:
+                        assignments[target.id] = ast.literal_eval(node.value)
+            elif isinstance(node, ast.AnnAssign):
+                target = node.target
+                if isinstance(target, ast.Name) and target.id in {
+                    "revision",
+                    "down_revision",
+                }:
+                    assignments[target.id] = ast.literal_eval(node.value)
+
         self.assertEqual(assignments["revision"], "a62d8e41c9f3")
         self.assertEqual(assignments["down_revision"], "f9a4c8d1e205")
 
