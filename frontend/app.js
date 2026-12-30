@@ -457,7 +457,7 @@
       const id = ["tab-all", "tab-learn", "tab-watch", "tab-later", "tab-hype"][index];
       $("#" + id).textContent = count;
     });
-    $(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
+    $$(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
     const job = state.recommendationJob;
     const statusNode = $("#recommendation-status");
     if (statusNode) {
@@ -573,7 +573,7 @@
     const isForgot = mode === "forgot_password";
     const isReset = mode === "reset_password";
     const isPasswordMode = isLogin || isRegister || isReset;
-    $("[data-auth-mode]").forEach(button => {
+    $$("[data-auth-mode]").forEach(button => {
       button.classList.toggle("active", button.dataset.authMode === mode);
       button.disabled = !(isLogin || isRegister);
     });
