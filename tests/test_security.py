@@ -6,6 +6,7 @@ import uuid
 from app.core.security import (
     create_access_token,
     decode_access_token,
+    decode_access_token_claims,
     hash_password,
     verify_password,
 )
@@ -50,6 +51,18 @@ class TestJWT(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             decode_access_token(token, settings_object=SETTINGS)
+
+    def test_token_version_is_preserved_for_password_reset_revocation(self):
+        user_id = uuid.uuid4()
+        token = create_access_token(
+            user_id,
+            settings_object=SETTINGS,
+            token_version=4,
+        )
+        self.assertEqual(
+            decode_access_token_claims(token, settings_object=SETTINGS),
+            (user_id, 4),
+        )
 
 
 if __name__ == "__main__":
