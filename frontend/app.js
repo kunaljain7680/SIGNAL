@@ -606,6 +606,7 @@
     $("#auth-display-name").disabled = !isRegister;
     $("#auth-forgot-link").classList.toggle("hidden", !isLogin);
     $("#auth-resend-code").classList.toggle("hidden", !isVerify);
+    $("#auth-back-login").classList.toggle("hidden", isLogin || isRegister);
     $("#auth-password-hint").textContent = isRegister || isReset
       ? "Use 12+ characters with uppercase, lowercase and a number."
       : isVerify
@@ -1267,6 +1268,12 @@
       $("#auth-message").textContent = "";
     });
     $("#auth-resend-code").addEventListener("click", resendVerificationCode);
+    $("#auth-back-login").addEventListener("click", () => {
+      state.authPendingEmail = "";
+      $("#auth-code").value = "";
+      setAuthMode("login");
+      $("#auth-message").textContent = "";
+    });
     $("#profile-form").addEventListener("submit", saveProfile);
     $("#add-skill-button").addEventListener("click", addSkill);
     $("#technology-search").addEventListener("input", scheduleTechnologySearch);

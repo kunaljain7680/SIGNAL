@@ -68,7 +68,7 @@ ALIASES = (
     ("aspnet-core", "aspnet core"), ("express-js", "express"), ("express-js", "expressjs"),
     ("express-js", "express.js"), ("nestjs", "nest.js"), ("next-js", "nextjs"),
     ("next-js", "next.js"), ("vue-js", "vue"), ("vue-js", "vuejs"), ("vue-js", "vue.js"),
-    ("angular", "angularjs"), ("svelte", "svelte"), ("laravel", "laravel"),
+    ("svelte", "svelte"), ("laravel", "laravel"),
     ("mysql", "my sql"), ("sqlite", "sqlite3"), ("clickhouse", "click house"),
     ("duckdb", "duck db"), ("graphql", "graph ql"), ("grpc", "g-rpc"),
     ("apache-spark", "spark"), ("apache-spark", "pyspark"),
