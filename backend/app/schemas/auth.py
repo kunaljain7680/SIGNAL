@@ -8,13 +8,17 @@ class UserRegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
-    display_name: str = Field(min_length=2, max_length=80)
+    display_name: str | None = Field(default=None, max_length=80)
     password: str = Field(min_length=12, max_length=128)
 
     @field_validator("display_name")
     @classmethod
-    def normalize_display_name(cls, value: str) -> str:
+    def normalize_display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         normalized = " ".join(value.split())
+        if not normalized:
+            return None
         if len(normalized) < 2:
             raise ValueError("Display name must contain at least two non-space characters.")
         return normalized
