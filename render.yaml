@@ -23,20 +23,6 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: SMTP_FROM_EMAIL
-        sync: false
-      - key: SMTP_STARTTLS
-        value: "true"
-      - key: SMTP_USE_SSL
-        value: "false"
 
   - type: web
     name: signal-frontend

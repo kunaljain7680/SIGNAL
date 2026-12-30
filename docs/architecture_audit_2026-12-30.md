@@ -14,7 +14,7 @@ This is an evidence-based handoff for independent Claude and Gemini Pro reviews.
 | Display-name greeting | Overview uses escaped `state.user.display_name` | Implemented |
 | Per-user recommendation refresh | `POST /recommendations/refresh` persists/requeues the daily job and launches the existing worker | Implemented; browser E2E pending |
 | Login/reload job recovery | Missing/stale/failed daily jobs are queued; active job states are polled | Implemented; browser E2E pending |
-| Account verification/reset | SMTP delivery, expiring purpose-bound OTPs, HMAC hashes, attempt limits, resend cooldown and token-version revocation | Implemented; SMTP setup and E2E pending |
+| Email verification/password reset | Not part of the current portfolio demo; registration/login work without outbound mail. Ownership verification and automated reset are deferred. | Intentionally deferred |
 | Catalogue expansion | Original 28 + 41 additional active technologies = 69 seeded rows; C++ and aliases included | Migration added; DB application pending |
 | HN scope coverage | `hn_algolia.scopes()` selects all active technology slugs/canonical names from the database | Dynamic coverage after migration |
 | Local pipeline refresh | `backend/scripts/refresh_signal.ps1` runs the full pipeline from repo root; `-SkipIngestion` reprocesses saved events only | Implemented; local run pending |
@@ -46,11 +46,11 @@ HN creates a query scope for every active technology. GitHub's repo/topic invent
 
 ### 5. External-provider setup and runtime verification remain outstanding
 
-- Signup verification/password reset require SMTP environment variables. No real SMTP credentials have been configured or tested in this review.
+- SMTP delivery is intentionally not configured or required by the current auth flow. Email ownership verification and password-reset delivery are deferred.
 - LLM classification/embeddings require an AI provider. Without provider keys, requests are saved as explicitly unclassified candidates for human review; no fake classification or canonical entry is created.
 - Hosted workflows need `SIGNAL_DATABASE_URL` and, for GitHub ingestion, `SIGNAL_GITHUB_PAT`; AI keys are optional.
 - CI for the new commits was queued at the time this report was prepared; a successful run for the final head has not been confirmed.
-- No complete browser walkthrough, live signup OTP, password reset, local migration or deployed E2E has been performed in this review.
+- No complete browser walkthrough, live signup/login, local migration or deployed E2E has been performed in this review.
 
 ## Independent review checklist
 
@@ -67,4 +67,4 @@ Reject generic refactors, extra infrastructure, speculative microservices, broke
 
 ## Prompt for Claude and Gemini Pro
 
-> Review the entire SIGNAL repository on `implementation/full-architecture` against `signal-architecture.md`, especially every Phase 0–10 requirement in §AB. Do not trust README completion claims; inspect implementation, migrations, tests and workflows. Return a phase-by-phase matrix with exact requirement, code evidence (file + function), test evidence, status (complete/partial/missing/deferred), severity and smallest correction. Explicitly assess §F candidate auto-approval vs human-only review and §L synchronous user-request LLM classification. Do not recommend new infrastructure or paid services. Do not modify code; this is an independent review only. Identify failures in login/session restoration, recommendation refresh, OTP/reset, catalogue search/approval, dynamic HN scopes and scheduled pipeline operation. State what cannot be verified without secrets or live deployment. Cite concrete repository paths and line numbers wherever possible.
+> Review the entire SIGNAL repository on `implementation/full-architecture` against `signal-architecture.md`, especially every Phase 0–10 requirement in §AB. Do not trust README completion claims; inspect implementation, migrations, tests and workflows. Return a phase-by-phase matrix with exact requirement, code evidence (file + function), test evidence, status (complete/partial/missing/deferred), severity and smallest correction. Explicitly assess §F candidate auto-approval vs human-only review and §L synchronous user-request LLM classification. Do not recommend new infrastructure or paid services. Do not modify code; this is an independent review only. Identify failures in login/session restoration, recommendation refresh, account registration/login, catalogue search/approval, dynamic HN scopes and scheduled pipeline operation. State what cannot be verified without secrets or live deployment. Cite concrete repository paths and line numbers wherever possible.

@@ -12,7 +12,7 @@ SIGNAL is a personalized technology-intelligence platform for software engineers
 - Versioned, reproducible multi-source trend scoring with persisted raw features, component scores, confidence and hype-risk.
 - Separate personal relevance scoring using domains, skill adjacency, learning effort, career goals and delayed feedback affinity.
 - Per-user recommendation jobs, schema-validated AI explanations, retry/backoff, dead-letter recovery and usage tracking.
-- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback, an expandable human-reviewed technology catalogue, email verification/password recovery when SMTP is configured, and an authenticated operations console for source health, queues, dead letters, AI usage, recommendation changes and recovery.
+- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback, an expandable human-reviewed technology catalogue, email/password account registration and login, and an authenticated operations console for source health, queues, dead letters, AI usage, recommendation changes and recovery.
 
 ## System flow
 
@@ -91,11 +91,10 @@ Optional keys:
 - GEMINI_API_KEY: entity classification, embeddings and primary explanation generation. The default model is Gemini 3.8 Flash, which currently has a free API tier.
 - GROQ_API_KEY: optional GPT-OSS 120B fallback. Groq publishes per-token prices for this model, so leave it blank to preserve SIGNAL's strict zero-cost configuration; the deterministic explanation fallback remains available.
 - SIGNAL_ADMIN_TOKEN: protected candidate review and operational recovery.
-- SMTP_HOST / SMTP_PORT / SMTP_USERNAME / SMTP_PASSWORD / SMTP_FROM_EMAIL: outbound mail for signup verification and password reset. Use an SMTP provider's app password where required; never commit these credentials.
 
 The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written. The original 28 technologies were a curated seed, not a catalogue limit: this branch expands that seed with 41 curated entries (69 seeded technologies total). New technology requests remain pending until a human approves them; missing AI credentials never auto-create canonical entries.
 
-Email verification and password recovery require SMTP settings. Existing accounts are retained as verified. New registrations return a verification-code step and cannot sign in until verified. OTPs are short-lived, purpose-bound, attempt-limited and stored as keyed hashes; password resets increment the user's token version and invalidate existing sessions. If SMTP is not configured, registration and password-reset requests return a clear configuration error instead of silently pretending an email was sent.
+Account registration and login do not send email and do not require an SMTP provider. Email ownership verification and automated password recovery are intentionally deferred. Use a password you can retain securely for this portfolio demo.
 
 ### 2. Start PostgreSQL and apply migrations
 
@@ -137,7 +136,7 @@ cd F:\SIGNAL\frontend
 python -m http.server 5500 --bind 127.0.0.1
 ~~~
 
-Open http://127.0.0.1:5500. The local API origin is configured in frontend/config.js. New signups need the SMTP variables above; an existing verified account can still sign in without mail delivery.
+Open http://127.0.0.1:5500. The local API origin is configured in frontend/config.js. New signups create an account and sign in immediately; no mail provider is required.
 
 ## Run the pipeline
 
@@ -191,8 +190,6 @@ Signal strength and personal relevance are separate dimensions: a technology can
 | GET /technologies/{id}/signal | Latest saved signal snapshot |
 | GET /technologies/{id}/evidence | Paginated source evidence |
 | POST /auth/register and POST /auth/login | Account creation and login |
-| POST /auth/verify-email and POST /auth/resend-verification | Email verification codes |
-| POST /auth/password-reset/request and /auth/password-reset/confirm | Password recovery |
 | GET /auth/me | Restore authenticated browser session |
 | GET/PATCH /me/profile | Career profile |
 | GET/POST /me/skills | Current and learning skills |

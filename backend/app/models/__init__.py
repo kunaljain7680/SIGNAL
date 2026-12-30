@@ -1,7 +1,6 @@
 from app.models.normalized_event import NormalizedEvent
 from app.models.signal_snapshot import SignalSnapshot
 from app.models.user import User
-from app.models.auth_email_challenge import AuthEmailChallenge
 from app.models.career_profile import CareerProfile
 from app.models.user_skill import UserSkill
 from app.models.recommendation import Recommendation
@@ -35,7 +34,6 @@ __all__ = [
     "EvidenceCluster",
     "SignalSnapshot",
     "User",
-    "AuthEmailChallenge",
     "CareerProfile",
     "UserSkill",
     "Recommendation",

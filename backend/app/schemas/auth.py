@@ -27,25 +27,6 @@ class UserLoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
-class EmailCodeRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    email: EmailStr
-    code: str = Field(pattern=r"^[0-9]{6}$")
-
-
-class EmailOnlyRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    email: EmailStr
-
-
-class PasswordResetConfirmRequest(EmailCodeRequest):
-    new_password: str = Field(min_length=12, max_length=128)
-
-
-class MessageResponse(BaseModel):
-    message: str
-
-
 class UserResponse(BaseModel):
     id: uuid.UUID
     email: EmailStr

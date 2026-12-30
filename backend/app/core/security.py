@@ -53,19 +53,15 @@ def create_access_token(
     *,
     settings_object: Any = settings,
     now: datetime | None = None,
-    token_version: int = 0,
 ) -> str:
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("Token creation time must be timezone-aware.")
-    if token_version < 0:
-        raise ValueError("Token version cannot be negative.")
     expires = current + timedelta(
         minutes=int(settings_object.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     payload = {
         "sub": str(user_id),
-        "ver": token_version,
         "iat": int(current.timestamp()),
         "exp": int(expires.timestamp()),
         "iss": "signal",
@@ -78,11 +74,12 @@ def create_access_token(
     )
 
 
-def decode_access_token_claims(
+def decode_access_token(
     token: str,
     *,
     settings_object: Any = settings,
-) -> tuple[uuid.UUID, int]:
+    now: datetime | None = None,
+) -> uuid.UUID:
     try:
         payload = jwt.decode(
             token,
@@ -92,21 +89,8 @@ def decode_access_token_claims(
             audience="signal-api",
             options={"require": ["sub", "iat", "exp"]},
         )
-        token_version = payload.get("ver", 0)
-        if not isinstance(token_version, int) or isinstance(token_version, bool) or token_version < 0:
-            raise ValueError("Invalid token version.")
-        return uuid.UUID(payload["sub"]), token_version
+        return uuid.UUID(payload["sub"])
     except AuthenticationConfigurationError:
         raise
     except (jwt.PyJWTError, KeyError, ValueError, TypeError) as exc:
         raise ValueError("Invalid or expired access token.") from exc
-
-
-def decode_access_token(
-    token: str,
-    *,
-    settings_object: Any = settings,
-    now: datetime | None = None,
-) -> uuid.UUID:
-    # Keep the established helper contract for callers that need only the subject.
-    return decode_access_token_claims(token, settings_object=settings_object)[0]

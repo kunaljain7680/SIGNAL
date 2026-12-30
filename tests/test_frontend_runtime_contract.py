@@ -18,16 +18,32 @@ class TestFrontendRuntimeContract(unittest.TestCase):
 
     def test_authentication_flow_controls_exist_in_markup(self):
         for element_id in (
-            "auth-password-field",
-            "auth-code-field",
-            "auth-forgot-link",
-            "auth-resend-code",
-            "auth-back-login",
+            "auth-form",
+            "auth-display-name-field",
+            "auth-email",
+            "auth-password",
+            "auth-submit",
             "recommendation-refresh",
             "technology-request-status",
         ):
             with self.subTest(element_id=element_id):
                 self.assertIn(f'id="{element_id}"', HTML)
+
+    def test_email_delivery_and_recovery_are_not_required_or_advertised(self):
+        for deferred_path in (
+            "/auth/verify-email",
+            "/auth/resend-verification",
+            "/auth/password-reset/request",
+            "/auth/password-reset/confirm",
+        ):
+            self.assertNotIn(deferred_path, APP)
+        for deferred_control in (
+            "auth-code-field",
+            "auth-forgot-link",
+            "auth-resend-code",
+            "auth-back-login",
+        ):
+            self.assertNotIn(f'id="{deferred_control}"', HTML)
 
     def test_session_restore_and_personal_recommendation_refresh_are_wired(self):
         self.assertIn('api("/auth/me")', APP)

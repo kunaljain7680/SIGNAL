@@ -17,7 +17,6 @@
     page: "overview",
     operations: {ingestionRuns: [], ingestionFailures: [], recommendationJobs: []},
     authMode: "login",
-    authPendingEmail: "",
     adminToken: "",
     selectedTechnology: null,
     exploreQuery: "",
@@ -567,55 +566,18 @@
   }
   function setAuthMode(mode) {
     state.authMode = mode;
-    const isLogin = mode === "login";
-    const isRegister = mode === "register";
-    const isVerify = mode === "verify_email";
-    const isForgot = mode === "forgot_password";
-    const isReset = mode === "reset_password";
-    const isPasswordMode = isLogin || isRegister || isReset;
-    $$("[data-auth-mode]").forEach(button => {
-      button.classList.toggle("active", button.dataset.authMode === mode);
-      button.disabled = !(isLogin || isRegister);
-    });
-    $(".auth-switch").classList.toggle("hidden", !(isLogin || isRegister));
-    $("#auth-title").innerHTML = ({
-      login: "Make the signal <em>personal.</em>",
-      register: "Start with your <em>signal.</em>",
-      verify_email: "Verify your <em>email.</em>",
-      forgot_password: "Recover your <em>account.</em>",
-      reset_password: "Choose a new <em>password.</em>"
-    })[mode] || "Make the signal <em>personal.</em>";
-    $("#auth-submit").textContent = ({
-      login: "Sign in",
-      register: "Create account",
-      verify_email: "Verify email",
-      forgot_password: "Send reset code",
-      reset_password: "Reset password"
-    })[mode] || "Continue";
-    $("#auth-password").autocomplete = isRegister || isReset ? "new-password" : "current-password";
-    $("#auth-password-field").classList.toggle("hidden", !isPasswordMode);
-    $("#auth-password").required = isPasswordMode;
-    $("#auth-password").minLength = isRegister || isReset ? 12 : 1;
-    $("#auth-password-label").textContent = isReset ? "NEW PASSWORD" : "PASSWORD";
-    $("#auth-code-field").classList.toggle("hidden", !(isVerify || isReset));
-    $("#auth-code").required = isVerify || isReset;
-    $("#auth-email").required = true;
-    if (isVerify || isReset) $("#auth-email").value = state.authPendingEmail || $("#auth-email").value;
-    $("#auth-display-name-field").classList.toggle("hidden", !isRegister);
-    $("#auth-display-name").required = isRegister;
-    $("#auth-display-name").disabled = !isRegister;
-    $("#auth-forgot-link").classList.toggle("hidden", !isLogin);
-    $("#auth-resend-code").classList.toggle("hidden", !(isVerify || isReset));
-    $("#auth-resend-code").textContent = isReset ? "Request another reset code" : "Resend verification code";
-    $("#auth-back-login").classList.toggle("hidden", isLogin || isRegister);
-    $("#auth-password-hint").textContent = isRegister || isReset
+    $$("[data-auth-mode]").forEach(button => button.classList.toggle("active", button.dataset.authMode === mode));
+    $("#auth-title").innerHTML = mode === "register" ? "Start with your <em>signal.</em>" : "Make the signal <em>personal.</em>";
+    $("#auth-submit").innerHTML = mode === "register" ? "Create account <span>→</span>" : "Sign in <span>→</span>";
+    $("#auth-password").autocomplete = mode === "register" ? "new-password" : "current-password";
+    const displayNameField = $("#auth-display-name-field");
+    const displayNameInput = $("#auth-display-name");
+    displayNameField.classList.toggle("hidden", mode !== "register");
+    displayNameInput.required = mode === "register";
+    displayNameInput.disabled = mode !== "register";
+    $("#auth-password-hint").textContent = mode === "register"
       ? "Use 12+ characters with uppercase, lowercase and a number."
-      : isVerify
-        ? "Enter the six-digit code sent to your email. It expires in 10 minutes."
-        : isForgot
-          ? "Enter the email address associated with your account."
-          : "Use your account password to continue.";
-    $("#auth-email").readOnly = isVerify || isReset;
+      : "Use your account password to continue.";
   }
   function clearSession() {
     state.token = "";
@@ -631,110 +593,27 @@
     message.textContent = "";
     const email = $("#auth-email").value.trim();
     const password = $("#auth-password").value;
-    const code = $("#auth-code").value.trim();
-    const mode = state.authMode;
+    const path = state.authMode === "register" ? "/auth/register" : "/auth/login";
+    const credentials = {email, password};
+    if (state.authMode === "register") credentials.display_name = $("#auth-display-name").value.trim();
     const submit = $("#auth-submit");
     submit.disabled = true;
     submit.textContent = "Connecting…";
     try {
-      if (mode === "register") {
-        await api("/auth/register", {
-          method: "POST",
-          body: JSON.stringify({
-            email,
-            display_name: $("#auth-display-name").value.trim(),
-            password
-          })
-        });
-        state.authPendingEmail = email;
-        $("#auth-code").value = "";
-        setAuthMode("verify_email");
-        message.textContent = "Account created. Check your inbox for the six-digit verification code.";
-        return;
-      }
-      if (mode === "verify_email") {
-        const response = await api("/auth/verify-email", {
-          method: "POST",
-          body: JSON.stringify({email: state.authPendingEmail || email, code})
-        });
-        state.token = response.access_token;
-        state.user = response.user;
-        localStorage.setItem("signal.access_token", state.token);
-        closeModals();
-        await loadPersonalData();
-        await ensureRecommendations();
-        renderAll();
-        showToast("Email verified. Welcome to SIGNAL, " + (state.user.display_name || "there") + ".");
-        return;
-      }
-      if (mode === "forgot_password") {
-        await api("/auth/password-reset/request", {
-          method: "POST",
-          body: JSON.stringify({email})
-        });
-        state.authPendingEmail = email;
-        $("#auth-code").value = "";
-        setAuthMode("reset_password");
-        message.textContent = "If the account is eligible, a reset code has been sent. Check your inbox.";
-        return;
-      }
-      if (mode === "reset_password") {
-        const result = await api("/auth/password-reset/confirm", {
-          method: "POST",
-          body: JSON.stringify({
-            email: state.authPendingEmail || email,
-            code,
-            new_password: password
-          })
-        });
-        setAuthMode("login");
-        $("#auth-password").value = "";
-        $("#auth-code").value = "";
-        message.textContent = result.message || "Password updated. Sign in again.";
-        return;
-      }
-      const response = await api("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({email, password})
-      });
+      const response = await api(path, {method: "POST", body: JSON.stringify(credentials)});
       state.token = response.access_token;
       state.user = response.user;
-      state.authPendingEmail = email;
       localStorage.setItem("signal.access_token", state.token);
       closeModals();
       await loadPersonalData();
       await ensureRecommendations();
       renderAll();
-      showToast("Signed in. Welcome back, " + (state.user.display_name || "there") + ".");
+      showToast("Signed in. Your personal radar is ready.");
     } catch (error) {
-      if (mode === "login" && error.status === 403 && /verify your email/i.test(error.message)) {
-        state.authPendingEmail = email;
-        setAuthMode("verify_email");
-        message.textContent = "This account still needs email verification. Enter the code from your inbox or request a new one.";
-      } else {
-        message.textContent = error.message;
-      }
+      message.textContent = error.message;
     } finally {
       submit.disabled = false;
       setAuthMode(state.authMode);
-    }
-  }
-
-  async function resendVerificationCode() {
-    const message = $("#auth-message");
-    message.textContent = "";
-    const email = state.authPendingEmail || $("#auth-email").value.trim();
-    const isReset = state.authMode === "reset_password";
-    try {
-      await api(isReset ? "/auth/password-reset/request" : "/auth/resend-verification", {
-        method: "POST",
-        body: JSON.stringify({email})
-      });
-      message.textContent = isReset
-        ? "If the account is eligible, another reset code may be sent. Requests are limited to one per minute."
-        : "If the account needs verification, a code may be sent. Requests are limited to one per minute.";
-    } catch (error) {
-      message.textContent = error.message;
     }
   }
 
@@ -1267,18 +1146,6 @@
 
     $$("[data-auth-mode]").forEach(button => button.addEventListener("click", () => setAuthMode(button.dataset.authMode)));
     $("#auth-form").addEventListener("submit", submitAuth);
-    $("#auth-forgot-link").addEventListener("click", () => {
-      state.authPendingEmail = $("#auth-email").value.trim();
-      setAuthMode("forgot_password");
-      $("#auth-message").textContent = "";
-    });
-    $("#auth-resend-code").addEventListener("click", resendVerificationCode);
-    $("#auth-back-login").addEventListener("click", () => {
-      state.authPendingEmail = "";
-      $("#auth-code").value = "";
-      setAuthMode("login");
-      $("#auth-message").textContent = "";
-    });
     $("#profile-form").addEventListener("submit", saveProfile);
     $("#add-skill-button").addEventListener("click", addSkill);
     $("#technology-search").addEventListener("input", scheduleTechnologySearch);

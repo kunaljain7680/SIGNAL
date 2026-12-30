@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import AuthenticationConfigurationError, decode_access_token_claims
+from app.core.security import AuthenticationConfigurationError, decode_access_token
 from app.models.user import User
 
 
@@ -28,7 +28,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     try:
-        user_id, token_version = decode_access_token_claims(credentials.credentials)
+        user_id: uuid.UUID = decode_access_token(credentials.credentials)
     except AuthenticationConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -47,10 +47,10 @@ async def get_current_user(
             User.is_active.is_(True),
         )
     )
-    if user is None or not user.email_verified or user.token_version != token_version:
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session is no longer valid. Sign in again.",
+            detail="User account is not active or no longer exists.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
