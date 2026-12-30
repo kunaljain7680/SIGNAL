@@ -17,6 +17,7 @@ from app.models.recommendation_history import RecommendationHistory
 from app.models.signal_snapshot import SignalSnapshot
 from app.models.technology import Technology
 from app.models.user import User
+from app.models.user_skill import UserSkill
 from app.workers.recommendation_job_runner import enqueue_recommendation_job, run_recommendation_job
 from app.schemas.recommendation import (
     RecommendationHistoryResponse,
@@ -123,6 +124,11 @@ async def list_recommendations(
         .where(
             Recommendation.user_id == user.id,
             Recommendation.recommendation_date == latest_date,
+            # Current and pending skills are not things the user should be
+            # told to learn again, even if an older recommendation row remains.
+            Recommendation.technology_id.not_in(
+                select(UserSkill.technology_id).where(UserSkill.user_id == user.id)
+            ),
         )
     )
     if category is not None:
