@@ -605,7 +605,8 @@
     $("#auth-display-name").required = isRegister;
     $("#auth-display-name").disabled = !isRegister;
     $("#auth-forgot-link").classList.toggle("hidden", !isLogin);
-    $("#auth-resend-code").classList.toggle("hidden", !isVerify);
+    $("#auth-resend-code").classList.toggle("hidden", !(isVerify || isReset));
+    $("#auth-resend-code").textContent = isReset ? "Request another reset code" : "Resend verification code";
     $("#auth-back-login").classList.toggle("hidden", isLogin || isRegister);
     $("#auth-password-hint").textContent = isRegister || isReset
       ? "Use 12+ characters with uppercase, lowercase and a number."
@@ -722,12 +723,16 @@
   async function resendVerificationCode() {
     const message = $("#auth-message");
     message.textContent = "";
+    const email = state.authPendingEmail || $("#auth-email").value.trim();
+    const isReset = state.authMode === "reset_password";
     try {
-      await api("/auth/resend-verification", {
+      await api(isReset ? "/auth/password-reset/request" : "/auth/resend-verification", {
         method: "POST",
-        body: JSON.stringify({email: state.authPendingEmail || $("#auth-email").value.trim()})
+        body: JSON.stringify({email})
       });
-      message.textContent = "If the account is awaiting verification, a code has been sent.";
+      message.textContent = isReset
+        ? "If the account is eligible, another reset code may be sent. Requests are limited to one per minute."
+        : "If the account needs verification, a code may be sent. Requests are limited to one per minute.";
     } catch (error) {
       message.textContent = error.message;
     }

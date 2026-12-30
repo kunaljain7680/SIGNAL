@@ -40,7 +40,7 @@ router = APIRouter()
 
 VERIFY_EMAIL = "verify_email"
 RESET_PASSWORD = "reset_password"
-GENERIC_RESET_MESSAGE = "If an eligible account exists, a password-reset code has been sent."
+GENERIC_RESET_MESSAGE = "If an eligible account exists, a password-reset code may be sent. Requests are limited to one per minute."
 
 
 def _ensure_auth_configured() -> None:
@@ -262,7 +262,7 @@ async def resend_verification(
                 logger.warning("Verification resend failed; response remains account-neutral.")
         elif wait_seconds:
             await db.rollback()
-    return MessageResponse(message="If the account is awaiting verification, a code has been sent.")
+    return MessageResponse(message="If the account needs verification, a code may be sent. Requests are limited to one per minute.")
 
 
 @router.post("/password-reset/request", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED)

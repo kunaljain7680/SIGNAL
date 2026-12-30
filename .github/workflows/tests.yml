@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the latest queued test run for this branch; stale test runs do not
+# need to consume a runner after a newer commit supersedes them.
+concurrency:
+  group: signal-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   unit-tests-and-migrations:
     runs-on: ubuntu-latest
