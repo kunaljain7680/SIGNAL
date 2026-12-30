@@ -75,6 +75,35 @@ class TestPersonalRelevance(unittest.TestCase):
         )
         self.assertAlmostEqual(result.domain_match, 0.5)
 
+    def test_ai_ml_profile_phrases_match_canonical_technology_tags(self):
+        technology_id = uuid.uuid4()
+        result = calculate_personal_relevance(
+            technology_id=technology_id,
+            domain_tags=["ai", "machine-learning"],
+            target_domains=["AI/ML"],
+            interests=[],
+            skill_ids=set(),
+            relationships=[],
+            learning_effort_hours_estimate=20,
+            experience_level="junior",
+        )
+        self.assertEqual(result.domain_match, 1.0)
+
+    def test_ai_in_career_goal_uses_word_boundaries(self):
+        technology_id = uuid.uuid4()
+        result = calculate_personal_relevance(
+            technology_id=technology_id,
+            domain_tags=["ai"],
+            target_domains=[],
+            interests=[],
+            career_goal="I want to remain focused on backend systems.",
+            skill_ids=set(),
+            relationships=[],
+            learning_effort_hours_estimate=20,
+            experience_level="junior",
+        )
+        self.assertEqual(result.domain_match, 0.0)
+
     def test_affinity_is_clamped(self):
         target = uuid.uuid4()
         result = calculate_personal_relevance(
