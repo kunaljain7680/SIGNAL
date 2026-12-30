@@ -17,6 +17,7 @@ class TestFrontendRuntimeContract(unittest.TestCase):
             JS_SOURCE,
         )
         self.assertEqual(broken, [])
+        self.assertNotIn('$(".filter-tab").forEach', JS_SOURCE)
 
     def test_authentication_flow_controls_exist_in_markup(self):
         for element_id in (
