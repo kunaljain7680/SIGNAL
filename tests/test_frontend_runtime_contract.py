@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JS_FILES = sorted((ROOT / "frontend").glob("*.js"))
-JS_SOURCE = "\\n".join(path.read_text(encoding="utf-8") for path in JS_FILES)
+JS_SOURCE = "\n".join(path.read_text(encoding="utf-8") for path in JS_FILES)
 APP = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
 HTML = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
 
@@ -70,7 +70,7 @@ class TestFrontendRuntimeContract(unittest.TestCase):
     def test_session_restore_and_personal_recommendation_refresh_are_wired(self):
         self.assertIn('api("/auth/me")', APP)
         self.assertIn('api("/recommendations/refresh"', APP)
-        self.assertIn('state.user.display_name', APP)
+        self.assertIn('displayNameForUser(state.user)', APP)
 
 
 if __name__ == "__main__":
