@@ -17,6 +17,9 @@ from app.models.ingestion_run import IngestionRun
 from app.models.user import User
 from app.models.career_profile import CareerProfile
 from app.models.recommendation_job import RecommendationJob
+from app.models.recommendation import Recommendation
+from app.models.recommendation_history import RecommendationHistory
+from app.models.user_skill import UserSkill
 from app.models.signal_snapshot import SignalSnapshot
 from app.models.normalized_event import NormalizedEvent
 from app.models.evidence_cluster import EvidenceCluster
@@ -24,6 +27,7 @@ from app.models.technology import Technology
 from app.models.source import Source
 from app.models.source_event import SourceEvent
 from app.services.trend_engine import compute_signal_snapshots
+from app.services.recommendation_engine import generate_user_recommendations
 from app.services.evidence_clustering import cluster_pending_evidence
 from app.workers.run_once import run_source_once
 from app.workers.recommendation_job_runner import run_recommendation_job
@@ -124,6 +128,98 @@ class TestPostgreSQLAcceptance(unittest.IsolatedAsyncioTestCase):
                     await session.execute(
                         delete(CareerProfile).where(CareerProfile.user_id == user_id)
                     )
+                    await session.execute(delete(User).where(User.id == user_id))
+
+
+    async def test_recommendation_generation_removes_skills_from_existing_radar(self) -> None:
+        user_id = uuid.uuid4()
+        run_date = datetime.now(timezone.utc).date()
+        email = f"signal-acceptance-personalization-{user_id}@example.test"
+
+        async with AsyncSessionLocal() as session:
+            async with session.begin():
+                user = User(
+                    id=user_id,
+                    email=email,
+                    password_hash="acceptance-only-not-a-login-hash",
+                    is_active=True,
+                )
+                session.add(user)
+                await session.flush()
+                session.add(
+                    CareerProfile(
+                        user_id=user_id,
+                        career_goal="Backend engineering",
+                        experience_level="junior",
+                        target_domains=["backend"],
+                        interests=["api"],
+                    )
+                )
+                technologies = list(
+                    await session.scalars(
+                        select(Technology).where(
+                            Technology.slug.in_(["python", "fastapi"])
+                        )
+                    )
+                )
+                by_slug = {technology.slug: technology for technology in technologies}
+                self.assertEqual(set(by_slug), {"python", "fastapi"})
+                session.add_all(
+                    [
+                        UserSkill(user_id=user_id, technology_id=by_slug["python"].id, status="current"),
+                        UserSkill(user_id=user_id, technology_id=by_slug["fastapi"].id, status="pending"),
+                    ]
+                )
+                session.add_all(
+                    [
+                        Recommendation(
+                            user_id=user_id,
+                            technology_id=by_slug[slug].id,
+                            signal_snapshot_id=None,
+                            category="LATER",
+                            signal_score=15.0,
+                            relevance_score=10.0,
+                            confidence=0.2,
+                            hype_score=0.0,
+                            reasoning_text="Stale recommendation from before the skill was saved.",
+                            scoring_config_version=1,
+                            recommendation_date=run_date,
+                        )
+                        for slug in ("python", "fastapi")
+                    ]
+                )
+
+        try:
+            async with AsyncSessionLocal() as session:
+                await generate_user_recommendations(
+                    session,
+                    user_id,
+                    recommendation_date=run_date,
+                )
+
+            async with AsyncSessionLocal() as session:
+                remaining = await session.scalar(
+                    select(func.count())
+                    .select_from(Recommendation)
+                    .join(Technology, Recommendation.technology_id == Technology.id)
+                    .where(
+                        Recommendation.user_id == user_id,
+                        Recommendation.recommendation_date == run_date,
+                        Technology.slug.in_(["python", "fastapi"]),
+                    )
+                )
+            self.assertEqual(
+                remaining,
+                0,
+                "Current and pending skills must disappear from the current recommendation set.",
+            )
+        finally:
+            async with AsyncSessionLocal() as session:
+                async with session.begin():
+                    await session.execute(delete(RecommendationHistory).where(RecommendationHistory.user_id == user_id))
+                    await session.execute(delete(Recommendation).where(Recommendation.user_id == user_id))
+                    await session.execute(delete(UserSkill).where(UserSkill.user_id == user_id))
+                    await session.execute(delete(CareerProfile).where(CareerProfile.user_id == user_id))
                     await session.execute(delete(User).where(User.id == user_id))
 
 
