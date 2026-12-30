@@ -223,7 +223,7 @@ These are live-data, account-ownership and final demonstration tasks, not unreso
 ### 2026-12-30 — Authentication recovery, recommendation stability and catalogue expansion
 
 - **Recommendation rendering root cause:** several collection handlers used the single-element `$` selector and then called `.forEach()`. These now use the `$$` collection selector. In particular, filter-tab rendering no longer throws before updating the recommendations view.
-- **Session restoration:** user/profile/skills/recommendation/history requests are handled independently with `Promise.allSettled`. A non-auth endpoint failure no longer discards successfully restored profile or account state; a genuine 401 still clears the session.
+- **Session restoration follow-up (2026-12-31):** `/auth/me` is the authoritative session check on page load. A 401 from one of the secondary profile/skills/recommendation/history reads no longer clears the whole browser session; each endpoint failure is surfaced without switching the recommendations page back to its sign-in gate. Responses completing after sign-out/account change are ignored.
 - **Named welcome state:** the Overview greeting uses the registered display name. Sign-in and app initialization also ensure the current day's recommendation job exists and poll any pending/running work.
 - **Recommendation refresh contract:** `POST /recommendations/refresh` queues or requeues the durable per-user/day job and launches its existing worker after the response. Dashboard reload remains read-only. The Actions nightly-analysis workflow can be manually dispatched with an optional due-ingestion input.
 - **Email verification/reset (deferred):** an SMTP-backed OTP flow was briefly added on 2026-12-30, then removed from the active product path on 2026-12-31 to keep the portfolio demo independent of a mail provider. Registration/login now work without outbound email. Email ownership verification and automated password reset are deferred; a forward migration removes the temporary challenge table and user columns.
@@ -231,3 +231,13 @@ These are live-data, account-ownership and final demonstration tasks, not unreso
 - **Pipeline operation:** added `backend/scripts/refresh_signal.ps1` for Windows so the local full pipeline can be invoked from the repository root, including due ingestion by default. `-SkipIngestion` reruns analysis over saved source events only.
 - **Important deployment boundary:** scheduled GitHub Actions run only from the default branch. The new workflow-dispatch option can be used on a selected implementation branch, but unattended cron requires owner-approved integration to the default branch. No change was made to `main`.
 - **Validation pending:** the latest pushed revisions still need GitHub Actions CI completion and a local end-to-end check for registration → immediate sign-in → profile/recommendations. No SMTP account or email-delivery test is part of this release.
+
+
+### 2026-12-31 — Signup, session and profile persistence correction
+
+- **Optional display name:** registration now accepts a missing or blank display name. The account chip and welcome heading derive a readable fallback from the email local-part rather than displaying an empty name or generic placeholder.
+- **Session boundary:** secondary personal-data reads no longer invalidate authentication globally. The session is cleared only when the explicit `GET /auth/me` restoration check rejects the access token; late responses from an older token are ignored.
+- **Profile save:** the profile form treats the successful `PATCH /me/profile` response as the persisted record. It no longer waits for unrelated profile/skills/recommendation/history reads before reporting success. A job-status read is best-effort after the profile is saved.
+- **Stale frontend asset:** the HTML now uses a versioned app.js URL to avoid continuing to execute an older browser-cached selector implementation after updating the branch.
+- **Regression coverage:** auth schema tests cover omitted/blank display names. Frontend contract tests scan all frontend JavaScript files for single-element selector collection misuse and cover the session/profile-save behaviour.
+- **Validation boundary:** these commits are on `implementation/full-architecture`; GitHub Actions is pending. Browser verification of fresh signup, reload, recommendations navigation and profile save remains necessary after pulling the commit.
