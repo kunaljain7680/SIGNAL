@@ -429,13 +429,16 @@
       const unclassified = Number(candidate.confidence || 0) === 0 &&
         String(candidate.reasoning || "").startsWith("Unclassified user request:");
       const statusText = candidate.status === "approved"
-        ? "This request has already been reviewed."
+        ? "This request has already been reviewed and approved."
         : candidate.status === "rejected"
           ? "This technology request was previously rejected."
           : unclassified
-            ? "Request saved for manual review. AI classification is unavailable, so no catalogue entry was created."
-            : "Technology request classified and submitted for human review.";
-      showToast(statusText);
+            ? "Your request is saved in the review queue. AI classification did not complete, so no catalogue entry was created. An administrator must verify it before it appears in Explore."
+            : "AI classification completed and the request is in the human-review queue. It becomes searchable only after approval.";
+      const requestStatus = $("#technology-request-status");
+      requestStatus.textContent = statusText;
+      requestStatus.classList.remove("hidden");
+      showToast(candidate.status === "pending" ? "Technology request saved for review." : statusText);
     } catch (error) {
       showToast(error.message || "Technology request could not be submitted.", "error");
     }
@@ -461,7 +464,7 @@
       if (!state.token) {
         statusNode.textContent = "";
         statusNode.classList.add("hidden");
-      } else if (job && ["PENDING", "RUNNING", "RETRYING"].includes(job.status)) {
+      } else if (job && ["PENDING", "RUNNING", "RETRYING", "REASONING_DONE", "PUBLISHING"].includes(job.status)) {
         statusNode.textContent = "Updating your recommendations · " + titleCase(job.current_step || job.status) + "…";
         statusNode.classList.remove("hidden");
       } else if (job && ["FAILED", "DEAD_LETTER"].includes(job.status)) {
@@ -499,7 +502,7 @@
       '<button class="action-button" data-telemetry="ignored" data-tech="' + escapeHtml(item.technology_id) + '">Ignore</button>' +
       "</div></article>"
     ).join("") : '<div class="empty-inline">' +
-      (job && ["PENDING", "RUNNING", "RETRYING"].includes(job.status)
+      (job && ["PENDING", "RUNNING", "RETRYING", "REASONING_DONE", "PUBLISHING"].includes(job.status)
         ? "Your latest profile changes are being processed. Recommendations will appear here when the job completes."
         : "No recommendations are available in this category yet.") +
       "</div>";
@@ -597,7 +600,7 @@
     $("#auth-code-field").classList.toggle("hidden", !(isVerify || isReset));
     $("#auth-code").required = isVerify || isReset;
     $("#auth-email").required = true;
-    $("#auth-email").value = state.authPendingEmail || $("#auth-email").value;
+    if (isVerify || isReset) $("#auth-email").value = state.authPendingEmail || $("#auth-email").value;
     $("#auth-display-name-field").classList.toggle("hidden", !isRegister);
     $("#auth-display-name").required = isRegister;
     $("#auth-display-name").disabled = !isRegister;
@@ -702,7 +705,13 @@
       renderAll();
       showToast("Signed in. Welcome back, " + (state.user.display_name || "there") + ".");
     } catch (error) {
-      message.textContent = error.message;
+      if (mode === "login" && error.status === 403 && /verify your email/i.test(error.message)) {
+        state.authPendingEmail = email;
+        setAuthMode("verify_email");
+        message.textContent = "This account still needs email verification. Enter the code from your inbox or request a new one.";
+      } else {
+        message.textContent = error.message;
+      }
     } finally {
       submit.disabled = false;
       setAuthMode(state.authMode);
@@ -750,6 +759,11 @@
         return;
       }
     }
+    const statusNode = $("#recommendation-status");
+    if (statusNode) {
+      statusNode.textContent = "Recommendation generation is still running. Your last saved results remain available.";
+      statusNode.classList.remove("hidden");
+    }
   }
 
   async function ensureRecommendations() {
@@ -758,13 +772,18 @@
     const job = state.recommendationJob;
     const needsRun = !job || job.recommendation_date !== today ||
       ["PENDING", "FAILED", "DEAD_LETTER"].includes(job.status);
-    if (!needsRun) return;
-    try {
-      state.recommendationJob = await api("/recommendations/refresh", {method: "POST"});
-      renderRecommendations();
+    if (needsRun) {
+      try {
+        state.recommendationJob = await api("/recommendations/refresh", {method: "POST"});
+        renderRecommendations();
+      } catch (error) {
+        showToast(error.message || "Could not queue recommendation generation.", "error");
+        return;
+      }
+    }
+    if (state.recommendationJob &&
+        ["PENDING", "RUNNING", "RETRYING", "REASONING_DONE", "PUBLISHING"].includes(state.recommendationJob.status)) {
       void watchRecommendationJob();
-    } catch (error) {
-      showToast(error.message || "Could not queue recommendation generation.", "error");
     }
   }
 

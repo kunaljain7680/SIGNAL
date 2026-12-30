@@ -535,3 +535,26 @@ html[data-theme="light"] .skill-row { border-color: rgba(35,45,75,.12); }
 
 .field-hint { display: block; margin-top: 6px; color: var(--muted-2, #7d85a1); font-size: 11px; line-height: 1.5; }
 html[data-theme="light"] .field-hint { color: #626d85; }
+
+
+/* Account recovery and persistent technology-request feedback. */
+.text-button {
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: #b7a8ff;
+  cursor: pointer;
+  font: 500 10px "DM Sans", sans-serif;
+}
+.text-button:hover { color: #e1d9ff; text-decoration: underline; }
+.auth-form-links { display: flex; justify-content: space-between; align-items: center; min-height: 18px; }
+.technology-request-status {
+  color: #a9b4d0;
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 9px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(146,117,255,.06);
+}
