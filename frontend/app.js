@@ -13,7 +13,7 @@
     history: [],
     skills: [],
     profile: null,
-    category: "",
+    category: "BEST_FIT",
     page: "overview",
     operations: {ingestionRuns: [], ingestionFailures: [], recommendationJobs: []},
     authMode: "login",
@@ -170,6 +170,7 @@
     });
     populateDomainFilter();
     populateSkillSelector();
+    renderDomainSuggestions();
     return state.technologies;
   }
 
@@ -324,6 +325,28 @@
     select.value = domains.includes(current) ? current : "";
   }
 
+  function renderDomainSuggestions() {
+    const container = $("#profile-domain-suggestions");
+    if (!container) return;
+    const counts = new Map();
+    state.technologies.forEach(technology => {
+      (technology.domain_tags || []).forEach(tag => {
+        counts.set(tag, (counts.get(tag) || 0) + 1);
+      });
+    });
+    const selected = new Set(
+      $("#target-domains").value.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
+    );
+    const tags = [...counts.entries()].sort((a, b) =>
+      b[1] - a[1] || a[0].localeCompare(b[0])
+    );
+    container.innerHTML = tags.map(([tag, count]) =>
+      '<button type="button" class="domain-suggestion' + (selected.has(tag.toLowerCase()) ? ' active' : '') +
+      '" data-domain-tag="' + escapeHtml(tag) + '" aria-pressed="' + selected.has(tag.toLowerCase()) + '">' +
+      escapeHtml(titleCase(tag)) + '<small>' + count + '</small></button>'
+    ).join("");
+  }
+
   function populateSkillSelector() {
     const select = $("#skill-technology-select");
     if (!select) return;
@@ -451,15 +474,38 @@
   }
 
   function renderRecommendations() {
-    const filtered = state.category
-      ? state.recommendations.filter(item => item.category === state.category)
-      : state.recommendations;
-    ["", "LEARN_NOW", "WATCH", "LATER", "HYPE_RISK"].forEach((category, index) => {
-      const count = category ? state.recommendations.filter(item => item.category === category).length : state.recommendations.length;
-      const id = ["tab-all", "tab-learn", "tab-watch", "tab-later", "tab-hype"][index];
-      $("#" + id).textContent = count;
-    });
-    $$(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
+    const ranked = [...state.recommendations].sort((a, b) =>
+      Number(b.relevance_score || 0) - Number(a.relevance_score || 0) ||
+      Number(b.signal_score || 0) - Number(a.signal_score || 0) ||
+      Number(b.confidence || 0) - Number(a.confidence || 0)
+    );
+    const bestFits = ranked.slice(0, 5);
+    const filtered = state.category === "BEST_FIT"
+      ? bestFits
+      : state.category
+        ? ranked.filter(item => item.category === state.category)
+        : ranked;
+    $("#tab-best-fit").textContent = bestFits.length;
+    $("#tab-learn").textContent = state.recommendations.filter(item => item.category === "LEARN_NOW").length;
+    $("#tab-watch").textContent = state.recommendations.filter(item => item.category === "WATCH").length;
+    $("#tab-later").textContent = state.recommendations.filter(item => item.category === "LATER").length;
+    $("#tab-hype").textContent = state.recommendations.filter(item => item.category === "HYPE_RISK").length;
+    $("#tab-all").textContent = state.recommendations.length;
+    $(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
+    const fitNote = $("#recommendation-fit-note");
+    if (fitNote) {
+      const strongestFit = bestFits[0];
+      if (state.category === "BEST_FIT" && strongestFit && Number(strongestFit.relevance_score || 0) < 40) {
+        fitNote.textContent = "No strong profile match yet. These are the five closest options; add a target domain or a related current skill to sharpen the radar.";
+        fitNote.classList.remove("hidden");
+      } else if (state.category === "BEST_FIT" && bestFits.length) {
+        fitNote.textContent = "Your five strongest matches, ranked by personal relevance first and live signal second.";
+        fitNote.classList.remove("hidden");
+      } else {
+        fitNote.textContent = "";
+        fitNote.classList.add("hidden");
+      }
+    }
     const job = state.recommendationJob;
     const statusNode = $("#recommendation-status");
     if (statusNode) {
@@ -506,6 +552,8 @@
     ).join("") : '<div class="empty-inline">' +
       (job && ["PENDING", "RUNNING", "RETRYING", "REASONING_DONE", "PUBLISHING"].includes(job.status)
         ? "Your latest profile changes are being processed. Recommendations will appear here when the job completes."
+        : state.category === "BEST_FIT"
+        ? "No signal-backed recommendations are available yet. Add your domains and skills, then refresh the radar after signal snapshots have been computed."
         : "No recommendations are available in this category yet.") +
       "</div>";
     $("#history-preview").innerHTML = state.history.slice(0, 4).map(renderHistoryRow).join("") || '<div class="empty-inline">No category changes recorded yet.</div>';
@@ -529,6 +577,7 @@
     $("#experience-level").value = state.profile.experience_level || "junior";
     $("#target-domains").value = (state.profile.target_domains || []).join(", ");
     $("#interests").value = (state.profile.interests || []).join(", ");
+    renderDomainSuggestions();
     renderSkills();
   }
 
@@ -590,7 +639,7 @@
     state.recommendations = [];
     state.recommendationJob = null;
     state.history = [];
-    state.category = "";
+    state.category = "BEST_FIT";
     localStorage.removeItem("signal.access_token");
     renderAll();
   }
@@ -1103,6 +1152,18 @@
 
   function bindEvents() {
     document.addEventListener("click", async event => {
+      const domainTagButton = event.target.closest("[data-domain-tag]");
+      if (domainTagButton) {
+        const input = $("#target-domains");
+        const selected = input.value.split(",").map(value => value.trim()).filter(Boolean);
+        const tag = domainTagButton.dataset.domainTag;
+        const index = selected.findIndex(value => value.toLowerCase() === tag.toLowerCase());
+        if (index >= 0) selected.splice(index, 1);
+        else selected.push(tag);
+        input.value = selected.join(", ");
+        renderDomainSuggestions();
+        return;
+      }
       const pageButton = event.target.closest("[data-page]");
       if (pageButton) {
         event.preventDefault();
@@ -1178,6 +1239,7 @@
     $$("[data-auth-mode]").forEach(button => button.addEventListener("click", () => setAuthMode(button.dataset.authMode)));
     $("#auth-form").addEventListener("submit", submitAuth);
     $("#profile-form").addEventListener("submit", saveProfile);
+    $("#target-domains").addEventListener("input", renderDomainSuggestions);
     $("#add-skill-button").addEventListener("click", addSkill);
     $("#technology-search").addEventListener("input", scheduleTechnologySearch);
     $("#signal-sort").addEventListener("change", renderExplore);
