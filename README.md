@@ -120,7 +120,13 @@ API health: http://127.0.0.1:8000/health
 
 Interactive API docs: http://127.0.0.1:8000/docs
 
-The dashboard reload button only fetches persisted API data; it does not start ingestion. On Windows, from the repository root run `.` + `\\backend\\scripts\\refresh_signal.ps1` to collect due source data and recompute signals. Use `-SkipIngestion` to reprocess saved events only. The source-health panel displays the last successful ingestion and next configured source check. In GitHub Actions, use **SIGNAL nightly analysis → Run workflow** and enable `include_ingestion` to request a manual end-to-end refresh against the configured hosted database.
+The dashboard reload button only fetches persisted API data; it does not start ingestion. To refresh SIGNAL locally from the repository root, run:
+
+```powershell
+.\backend\scripts\refresh_signal.ps1
+```
+
+The script attempts due source ingestion, then runs normalization, signal scoring, affinity and recommendation stages. Use `-SkipIngestion` to reprocess saved source events only. Provider intervals still apply, so this is not a force-fetch. The source-health panel displays the last successful ingestion and next configured source check. In GitHub Actions, use **SIGNAL nightly analysis → Run workflow** and enable `include_ingestion` to request a manual refresh against the configured hosted database.
 
 ### 4. Start the dashboard
 
