@@ -32,6 +32,12 @@
   }[char]));
   const initials = (value) => String(value || "S").trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   const titleCase = (value) => String(value || "").toLowerCase().replace(/(^|[_\s-])([a-z])/g, (_, sep, letter) => " " + letter.toUpperCase()).trim();
+  const displayNameForUser = (user) => {
+    const explicitName = String(user?.display_name || "").trim();
+    if (explicitName) return explicitName;
+    const emailName = String(user?.email || "").split("@")[0].split("+")[0].replace(/[._-]+/g, " ");
+    return titleCase(emailName) || "there";
+  };
   const scoreOf = (technologyId) => state.signals.get(technologyId) || null;
   const safeExternalUrl = (value) => {
     try {
@@ -178,6 +184,7 @@
       updateAccount();
       return;
     }
+    const requestedToken = state.token;
     const entries = await Promise.allSettled([
       api("/me/profile"),
       api("/me/skills"),
@@ -185,12 +192,8 @@
       api("/recommendations/history?limit=50"),
       api("/recommendations/jobs/latest")
     ]);
-    const unauthorized = entries.find(entry => entry.status === "rejected" && entry.reason?.status === 401);
-    if (unauthorized) {
-      clearSession();
-      showToast("Your session expired. Please sign in again.", "error");
-      return;
-    }
+    // Ignore responses that complete after a sign-out or account switch.
+    if (state.token !== requestedToken) return;
     const [profile, skills, recommendations, history, recommendationJob] = entries;
     if (profile.status === "fulfilled") state.profile = profile.value;
     if (skills.status === "fulfilled") state.skills = Array.isArray(skills.value) ? skills.value : [];
@@ -218,14 +221,14 @@
   }
 
   function updateAccount() {
-    const name = state.user?.display_name || state.user?.email || "Guest session";
+    const name = state.user ? displayNameForUser(state.user) : "Guest session";
     $("#account-name").textContent = name;
     $("#account-subtitle").textContent = state.user?.email || "Sign in to personalize";
     $("#user-avatar").textContent = initials(name);
     $("#top-login-button").textContent = state.user ? "Sign out ↗" : "Sign in ↗";
     $("#recommendation-count").textContent = state.recommendations.length || "—";
     $("#greeting-title").innerHTML = state.user
-      ? "Welcome back, " + escapeHtml(state.user.display_name || "there") + ".<br><em>Stay ahead of the curve.</em>"
+      ? "Welcome back, " + escapeHtml(displayNameForUser(state.user)) + ".<br><em>Stay ahead of the curve.</em>"
       : "See the signal.<br><em>Skip the noise.</em>";
   }
 
@@ -573,7 +576,7 @@
     const displayNameField = $("#auth-display-name-field");
     const displayNameInput = $("#auth-display-name");
     displayNameField.classList.toggle("hidden", mode !== "register");
-    displayNameInput.required = mode === "register";
+    displayNameInput.required = false;
     displayNameInput.disabled = mode !== "register";
     $("#auth-password-hint").textContent = mode === "register"
       ? "Use 12+ characters with uppercase, lowercase and a number."
@@ -582,9 +585,14 @@
   function clearSession() {
     state.token = "";
     state.user = null;
+    state.profile = null;
+    state.skills = [];
+    state.recommendations = [];
+    state.recommendationJob = null;
+    state.history = [];
+    state.category = "";
     localStorage.removeItem("signal.access_token");
-    updateAccount();
-    loadPersonalData().then(renderAll);
+    renderAll();
   }
 
   async function submitAuth(event) {
@@ -595,7 +603,10 @@
     const password = $("#auth-password").value;
     const path = state.authMode === "register" ? "/auth/register" : "/auth/login";
     const credentials = {email, password};
-    if (state.authMode === "register") credentials.display_name = $("#auth-display-name").value.trim();
+    if (state.authMode === "register") {
+      const displayName = $("#auth-display-name").value.trim();
+      if (displayName) credentials.display_name = displayName;
+    }
     const submit = $("#auth-submit");
     submit.disabled = true;
     submit.textContent = "Connecting…";
@@ -690,21 +701,41 @@
 
   async function saveProfile(event) {
     event.preventDefault();
+    if (!state.token) {
+      showAuth("login");
+      return;
+    }
+    const form = $("#profile-form");
+    const saveButton = form.querySelector('button[type="submit"]');
+    const status = $("#profile-save-status");
     const payload = {
       career_goal: $("#career-goal").value.trim() || null,
       experience_level: $("#experience-level").value,
       target_domains: $("#target-domains").value.split(",").map(x => x.trim()).filter(Boolean),
       interests: $("#interests").value.split(",").map(x => x.trim()).filter(Boolean)
     };
+    if (saveButton) saveButton.disabled = true;
+    if (status) status.textContent = "Saving profile…";
     try {
+      // PATCH returns the persisted profile. Keep that result instead of coupling
+      // save success to unrelated recommendations/history requests.
       state.profile = await api("/me/profile", {method: "PATCH", body: JSON.stringify(payload)});
-      $("#profile-save-status").textContent = "Saved. Updating recommendations…";
-      await loadPersonalData();
+      if (status) status.textContent = "Profile saved. Recommendation refresh queued.";
+      try {
+        state.recommendationJob = await api("/recommendations/jobs/latest") || state.recommendationJob;
+      } catch {
+        // The profile is already saved; job status can be refreshed separately.
+      }
       renderAll();
       showToast("Profile saved. SIGNAL is updating your recommendations.");
-      void watchRecommendationJob();
+      if (state.recommendationJob && ["PENDING", "RUNNING", "RETRYING", "REASONING_DONE", "PUBLISHING"].includes(state.recommendationJob.status)) {
+        void watchRecommendationJob();
+      }
     } catch (error) {
-      showToast(error.message, "error");
+      if (status) status.textContent = "Profile was not saved: " + error.message;
+      showToast(error.message || "Profile could not be saved.", "error");
+    } finally {
+      if (saveButton) saveButton.disabled = false;
     }
   }
 
