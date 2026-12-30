@@ -191,10 +191,13 @@ Signal strength and personal relevance are separate dimensions: a technology can
 | GET /technologies/{id}/signal | Latest saved signal snapshot |
 | GET /technologies/{id}/evidence | Paginated source evidence |
 | POST /auth/register and POST /auth/login | Account creation and login |
+| POST /auth/verify-email and POST /auth/resend-verification | Email verification codes |
+| POST /auth/password-reset/request and /auth/password-reset/confirm | Password recovery |
 | GET /auth/me | Restore authenticated browser session |
 | GET/PATCH /me/profile | Career profile |
 | GET/POST /me/skills | Current and learning skills |
 | GET /recommendations/ | Latest saved recommendations |
+| POST /recommendations/refresh | Queue/requeue the authenticated user's recommendation job |
 | GET /recommendations/history | Category-change history |
 | GET /admin/metrics | Protected 24-hour operations aggregates |
 | POST /me/telemetry and POST /me/feedback | User actions and explicit ratings |

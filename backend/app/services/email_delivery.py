@@ -48,6 +48,8 @@ async def send_auth_code(email: str, code: str, purpose: str) -> None:
         )
     if settings.SMTP_USERNAME and not settings.SMTP_PASSWORD:
         raise EmailDeliveryNotConfigured("SMTP_PASSWORD is required when SMTP_USERNAME is set.")
+    if not settings.SMTP_USE_SSL and not settings.SMTP_STARTTLS:
+        raise EmailDeliveryNotConfigured("SMTP delivery must use implicit TLS or STARTTLS.")
 
     subject, action = (
         ("Verify your SIGNAL account", "verify your email address")
