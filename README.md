@@ -91,8 +91,11 @@ Optional keys:
 - GEMINI_API_KEY: entity classification, embeddings and primary explanation generation. The default model is Gemini 3.8 Flash, which currently has a free API tier.
 - GROQ_API_KEY: optional GPT-OSS 120B fallback. Groq publishes per-token prices for this model, so leave it blank to preserve SIGNAL's strict zero-cost configuration; the deterministic explanation fallback remains available.
 - SIGNAL_ADMIN_TOKEN: protected candidate review and operational recovery.
+- SMTP_HOST / SMTP_PORT / SMTP_USERNAME / SMTP_PASSWORD / SMTP_FROM_EMAIL: outbound mail for signup verification and password reset. Use an SMTP provider's app password where required; never commit these credentials.
 
-The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written. The original 28 technologies were a curated seed, not a catalogue limit: this branch expands that seed. New technology requests remain pending until a human approves them; missing AI credentials never auto-create canonical entries.
+The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written. The original 28 technologies were a curated seed, not a catalogue limit: this branch expands that seed with 40 curated entries (68 seeded technologies total). New technology requests remain pending until a human approves them; missing AI credentials never auto-create canonical entries.
+
+Email verification and password recovery require SMTP settings. Existing accounts are retained as verified. New registrations return a verification-code step and cannot sign in until verified. OTPs are short-lived, purpose-bound, attempt-limited and stored as keyed hashes; password resets increment the user's token version and invalidate existing sessions. If SMTP is not configured, registration and password-reset requests return a clear configuration error instead of silently pretending an email was sent.
 
 ### 2. Start PostgreSQL and apply migrations
 
@@ -117,7 +120,7 @@ API health: http://127.0.0.1:8000/health
 
 Interactive API docs: http://127.0.0.1:8000/docs
 
-The dashboard reload button only fetches persisted API data; it does not start ingestion. To collect due source data and recompute signals locally, run `python scripts/run_signal_pipeline.py --ingest --batch-size 200` from the backend directory. The source-health panel displays the last successful ingestion and next configured source check. In GitHub Actions, use **SIGNAL nightly analysis → Run workflow** and enable `include_ingestion` to request a manual end-to-end refresh against the configured hosted database.
+The dashboard reload button only fetches persisted API data; it does not start ingestion. On Windows, from the repository root run `.` + `\\backend\\scripts\\refresh_signal.ps1` to collect due source data and recompute signals. Use `-SkipIngestion` to reprocess saved events only. The source-health panel displays the last successful ingestion and next configured source check. In GitHub Actions, use **SIGNAL nightly analysis → Run workflow** and enable `include_ingestion` to request a manual end-to-end refresh against the configured hosted database.
 
 ### 4. Start the dashboard
 
@@ -128,7 +131,7 @@ cd F:\SIGNAL\frontend
 python -m http.server 5500 --bind 127.0.0.1
 ~~~
 
-Open http://127.0.0.1:5500. The local API origin is configured in frontend/config.js.
+Open http://127.0.0.1:5500. The local API origin is configured in frontend/config.js. New signups need the SMTP variables above; an existing verified account can still sign in without mail delivery.
 
 ## Run the pipeline
 
