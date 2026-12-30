@@ -72,6 +72,18 @@ class TestFrontendRuntimeContract(unittest.TestCase):
         self.assertIn('api("/recommendations/refresh"', APP)
         self.assertIn('displayNameForUser(state.user)', APP)
 
+    def test_recommendations_default_to_a_small_personalized_best_fit(self):
+        self.assertIn('category: "BEST_FIT"', APP)
+        self.assertIn('const bestFits = ranked.slice(0, 5)', APP)
+        self.assertIn('data-category="BEST_FIT"', HTML)
+        self.assertIn('id="recommendation-fit-note"', HTML)
+        self.assertIn('data-category="">Full radar', HTML)
+
+    def test_profile_exposes_real_catalogue_domain_suggestions(self):
+        self.assertIn('id="profile-domain-suggestions"', HTML)
+        self.assertIn('data-domain-tag', APP)
+        self.assertIn('renderDomainSuggestions()', APP)
+
 
 if __name__ == "__main__":
     unittest.main()
