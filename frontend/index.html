@@ -252,8 +252,10 @@
       <form id="auth-form" class="form-grid">
         <label class="field full hidden" id="auth-display-name-field"><span>DISPLAY NAME</span><input id="auth-display-name" type="text" autocomplete="name" minlength="2" maxlength="80" placeholder="How should we address you?"></label>
         <label class="field full"><span>EMAIL</span><input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
-        <label class="field full"><span>PASSWORD</span><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters"></label>
+        <label class="field full" id="auth-password-field"><span id="auth-password-label">PASSWORD</span><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters"></label>
+        <label class="field full hidden" id="auth-code-field"><span>EMAIL CODE</span><input id="auth-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code"></label>
         <p class="auth-password-hint full" id="auth-password-hint">Use your account password to continue.</p>
+        <div class="full auth-form-links"><button type="button" class="text-button" id="auth-forgot-link">Forgot password?</button><button type="button" class="text-button hidden" id="auth-resend-code">Resend verification code</button></div>
         <div class="full"><button class="button button-primary button-wide" type="submit" id="auth-submit">Sign in <span>→</span></button></div>
         <div class="form-message full" id="auth-message"></div>
       </form>
