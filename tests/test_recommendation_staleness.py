@@ -90,6 +90,10 @@ class TestRecommendationStalenessEndpoint(unittest.TestCase):
 
         response = self.client.get("/recommendations/")
         self.assertEqual(response.status_code, 200, response.text)
+        recommendation_statement = self.db.execute.await_args_list[0].args[0]
+        sql = str(recommendation_statement.compile()).lower()
+        self.assertIn("user_skills", sql)
+        self.assertIn("not in", sql)
         return response.json()[0]
 
     def test_recent_recommendation_using_latest_snapshot_is_not_stale(self):
