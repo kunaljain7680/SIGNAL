@@ -76,7 +76,11 @@ class SlidingWindowRateLimiter:
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    AUTH_PATHS = {"/auth/login", "/auth/register"}
+    AUTH_PATHS = {
+        "/auth/login", "/auth/register", "/auth/verify-email",
+        "/auth/resend-verification", "/auth/password-reset/request",
+        "/auth/password-reset/confirm",
+    }
     EXEMPT_PATHS = {"/health"}
 
     def __init__(
