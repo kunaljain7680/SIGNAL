@@ -38,6 +38,8 @@ DOMAIN_TAG_ALIASES: dict[str, tuple[str, ...]] = {
     "ai ml": ("ai", "machine-learning"),
     "artificial intelligence": ("ai",),
     "applied ai": ("ai",),
+    "ai engineering": ("ai",),
+    "ai infrastructure": ("ai", "infrastructure"),
     "machine learning": ("ai", "machine-learning"),
     "ml": ("ai", "machine-learning"),
     "generative ai": ("ai", "llm"),
