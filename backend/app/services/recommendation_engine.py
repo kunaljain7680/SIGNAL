@@ -7,7 +7,9 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
 from typing import Any, Iterable
 
-from sqlalchemy import select
+import re
+
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +29,85 @@ EXPERIENCE_BUDGET_HOURS = {
     "mid": 60.0,
     "senior": 100.0,
 }
+
+# Common profile phrases are mapped to the canonical tags already used by the
+# technology catalogue. This keeps the §J intersection deterministic while
+# preventing inputs such as "AI engineering" from missing the "ai" tag.
+DOMAIN_TAG_ALIASES: dict[str, tuple[str, ...]] = {
+    "ai": ("ai",),
+    "ai ml": ("ai", "machine-learning"),
+    "artificial intelligence": ("ai",),
+    "applied ai": ("ai",),
+    "machine learning": ("ai", "machine-learning"),
+    "ml": ("ai", "machine-learning"),
+    "generative ai": ("ai", "llm"),
+    "genai": ("ai", "llm"),
+    "large language models": ("ai", "llm"),
+    "llm": ("ai", "llm"),
+    "llm engineering": ("ai", "llm"),
+    "backend": ("backend",),
+    "back end": ("backend",),
+    "backend engineering": ("backend",),
+    "server side": ("backend",),
+    "api development": ("api", "backend"),
+    "api design": ("api", "backend"),
+    "frontend": ("frontend",),
+    "front end": ("frontend",),
+    "frontend engineering": ("frontend",),
+    "web development": ("web", "frontend"),
+    "cloud": ("cloud",),
+    "cloud computing": ("cloud",),
+    "cloud engineering": ("cloud", "platform"),
+    "platform engineering": ("platform", "cloud"),
+    "devops": ("devops",),
+    "devops engineering": ("devops",),
+    "data engineering": ("data", "analytics"),
+    "data science": ("data", "ai", "machine-learning"),
+    "analytics engineering": ("analytics", "data"),
+    "distributed systems": ("distributed",),
+    "system design": ("systems", "distributed", "backend"),
+    "database engineering": ("database", "sql"),
+    "databases": ("database",),
+    "observability": ("observability",),
+    "site reliability engineering": ("observability", "devops", "platform"),
+    "mobile development": ("mobile",),
+    "mobile": ("mobile",),
+    "security engineering": ("security", "platform"),
+}
+
+
+def _normalise_profile_phrase(value: str) -> str:
+    phrase = value.casefold().strip()
+    phrase = re.sub(r"[_/]+", " ", phrase)
+    phrase = re.sub(r"[^a-z0-9+#. -]+", " ", phrase)
+    return " ".join(phrase.split())
+
+
+def _expand_profile_tags(values: Iterable[str]) -> set[str]:
+    tags: set[str] = set()
+    for value in values:
+        if not isinstance(value, str) or not value.strip():
+            continue
+        phrase = _normalise_profile_phrase(value)
+        mapped = DOMAIN_TAG_ALIASES.get(phrase)
+        if mapped:
+            tags.update(mapped)
+        else:
+            tags.add(phrase.replace(" ", "-"))
+    return tags
+
+
+def _career_goal_domain_tags(career_goal: str | None) -> set[str]:
+    if not isinstance(career_goal, str) or not career_goal.strip():
+        return set()
+    goal = _normalise_profile_phrase(career_goal)
+    result: set[str] = set()
+    # Match whole phrases only: "AI" must not match a substring such as "remain".
+    for phrase, canonical_tags in DOMAIN_TAG_ALIASES.items():
+        pattern = r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])"
+        if re.search(pattern, goal):
+            result.update(canonical_tags)
+    return result
 
 
 @dataclass(frozen=True)
@@ -99,19 +180,11 @@ def calculate_personal_relevance(
         for value in domain_tags
         if isinstance(value, str) and value.strip()
     }
-    profile_tags = {
-        value.strip().casefold()
-        for value in (*target_domains, *interests)
-        if isinstance(value, str) and value.strip()
-    }
-    # Treat a saved career-goal phrase as additional profile context only
-    # when it explicitly contains a tracked domain tag. This keeps the
-    # match deterministic and avoids an LLM guessing a user's intent.
-    goal_text = career_goal.casefold() if isinstance(career_goal, str) else ""
-    if goal_text:
-        profile_tags.update(
-            tag for tag in normalized_tags if tag in goal_text
-        )
+    profile_tags = _expand_profile_tags((*target_domains, *interests))
+    # Career goals enrich the explicit profile only when they contain a
+    # recognised domain phrase. Whole-phrase matching avoids "AI" matching
+    # unrelated words such as "remain".
+    profile_tags.update(_career_goal_domain_tags(career_goal))
     domain_match = (
         len(normalized_tags & profile_tags) / len(normalized_tags)
         if normalized_tags
@@ -255,6 +328,19 @@ async def generate_user_recommendations(
     pending_skill_ids = {
         skill.technology_id for skill in skills if skill.status == "pending"
     }
+
+    # A skill may have been recommended before the user marked it as current
+    # or learning. Remove that stale current-day row in the same transaction;
+    # skipping it in the loop alone would leave the old recommendation visible.
+    excluded_skill_ids = current_skill_ids | pending_skill_ids
+    if excluded_skill_ids:
+        await db.execute(
+            delete(Recommendation).where(
+                Recommendation.user_id == user_id,
+                Recommendation.recommendation_date == today,
+                Recommendation.technology_id.in_(excluded_skill_ids),
+            )
+        )
 
     relationship_rows = list(
         (
