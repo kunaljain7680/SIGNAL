@@ -491,7 +491,7 @@
     $("#tab-later").textContent = state.recommendations.filter(item => item.category === "LATER").length;
     $("#tab-hype").textContent = state.recommendations.filter(item => item.category === "HYPE_RISK").length;
     $("#tab-all").textContent = state.recommendations.length;
-    $(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
+    $$(".filter-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.category === state.category));
     const fitNote = $("#recommendation-fit-note");
     if (fitNote) {
       const strongestFit = bestFits[0];
