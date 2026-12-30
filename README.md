@@ -12,7 +12,7 @@ SIGNAL is a personalized technology-intelligence platform for software engineers
 - Versioned, reproducible multi-source trend scoring with persisted raw features, component scores, confidence and hype-risk.
 - Separate personal relevance scoring using domains, skill adjacency, learning effort, career goals and delayed feedback affinity.
 - Per-user recommendation jobs, schema-validated AI explanations, retry/backoff, dead-letter recovery and usage tracking.
-- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback, taxonomy review and an authenticated operations console for source health, queues, dead letters, AI usage, recommendation changes and recovery.
+- A responsive dashboard backed by real API reads, with evidence drill-down, profile editing, skills, feedback, an expandable human-reviewed technology catalogue, email verification/password recovery when SMTP is configured, and an authenticated operations console for source health, queues, dead letters, AI usage, recommendation changes and recovery.
 
 ## System flow
 
@@ -92,7 +92,7 @@ Optional keys:
 - GROQ_API_KEY: optional GPT-OSS 120B fallback. Groq publishes per-token prices for this model, so leave it blank to preserve SIGNAL's strict zero-cost configuration; the deterministic explanation fallback remains available.
 - SIGNAL_ADMIN_TOKEN: protected candidate review and operational recovery.
 
-The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written.
+The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written. The original 28 technologies were a curated seed, not a catalogue limit: this branch expands that seed. New technology requests remain pending until a human approves them; missing AI credentials never auto-create canonical entries.
 
 ### 2. Start PostgreSQL and apply migrations
 
@@ -117,7 +117,7 @@ API health: http://127.0.0.1:8000/health
 
 Interactive API docs: http://127.0.0.1:8000/docs
 
-The dashboard reload button only fetches persisted API data; it does not start ingestion. To collect source data and recompute signals locally, run `python scripts/run_signal_pipeline.py --ingest --batch-size 200` from the backend directory. The source-health panel displays the last successful ingestion and the next configured source check.
+The dashboard reload button only fetches persisted API data; it does not start ingestion. To collect due source data and recompute signals locally, run `python scripts/run_signal_pipeline.py --ingest --batch-size 200` from the backend directory. The source-health panel displays the last successful ingestion and next configured source check. In GitHub Actions, use **SIGNAL nightly analysis → Run workflow** and enable `include_ingestion` to request a manual end-to-end refresh against the configured hosted database.
 
 ### 4. Start the dashboard
 

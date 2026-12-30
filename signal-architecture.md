@@ -705,7 +705,7 @@ Logged: every job state transition. Metered: counts/latencies above. Traced: a s
 
 ## U. Security
 
-- **Auth:** standard email/password or OAuth for `users`; session/JWT for API access.
+- **Auth:** email/password with JWT access tokens. New accounts use an expiring one-time email verification code; users can request an expiring one-time password-reset code. OTPs are attempt-limited, rate-limited and stored only as keyed hashes. SMTP credentials remain environment-managed; OAuth is a future alternative, not required for the demo.
 - **Secrets:** source API tokens and LLM keys in environment-managed secrets (Render/Railway secret store), never in `sources.config` JSONB in plaintext.
 - **Source credentials:** scoped, read-only tokens only.
 - **Tenant isolation:** single-tenant per user_id row-level scoping on every user-facing query — no cross-user data leakage path exists because there's no shared mutable state per user beyond their own rows.
@@ -761,9 +761,11 @@ volumes:
   pgdata:
 ```
 
-- **Seed data:** a seed.py script inserts the ~25–30 curated technologies + aliases + relationships (matching the existing UI mockup's technology list) so the app is immediately demoable without waiting on live ingestion. Source seed scripts create the existing Hacker News row and the GitHub and Remotive rows, and merge schedule settings into sources.config; they never write cursor_state.
-- **Manual ingestion:** run one source through the same execution path used by the scheduler with python -m app.workers.run_once --source <name>. The registered source names are hn_algolia, github and remotive; hn_algolia maps to the existing Hacker News database row.
-- **Local scheduler:** python -m app.workers.scheduler_loop runs a lightweight asyncio loop that wakes about every 60 seconds and checks active sources sequentially. A source is due when last_run_at is null or now - last_run_at >= config.schedule_interval_s. last_run_at is set when an ingestion-run row is created, so successful runs and failed attempts both wait for the full configured interval. The same timestamp is used by the minimum-run-interval guard.
+- **Seed data:** migrations insert a curated starter catalogue (28 technologies in the original Phase 1 seed, expanded by later reviewed taxonomy migrations) with aliases and selected relationships so the app is demoable immediately. The catalogue has no hard 28-item cap: new canonical technologies and aliases enter through the human-reviewed `technology_candidates` flow. Active technologies automatically receive Hacker News query scopes; GitHub repository/topic scopes remain separately owner-curated and verified. Source seed scripts create the existing Hacker News, GitHub and Remotive rows and merge schedule settings into `sources.config`; they never write `cursor_state`.
+- **Manual ingestion:** the registered source connectors are `hn_algolia`, `github` and `remotive`; each uses the same persisted runner path as scheduled ingestion.
+- **Local scheduler:** `python -m app.workers.scheduler` wakes every 60 seconds and checks active source schedules. It runs due ingestion only; it does not run normalization, scoring, affinity or recommendations.
+- **Full local refresh:** from `backend/`, run `python scripts/run_signal_pipeline.py --ingest --batch-size 200`. This attempts due ingestion first and then runs normalization, deterministic resolution, optional AI classification/embeddings, clustering, signal scoring, affinity and recommendation jobs. Omit `--ingest` to reprocess already-persisted source events only. Provider interval limits still apply; this is not a force-fetch.
+- **No HTTP pipeline trigger:** dashboard reloads read persisted state only. Expensive pipeline stages run in workers/CLI or scheduled workflows, never in a dashboard GET request.
 - **No force or HTTP trigger:** the manual runner has no --force flag, and local or cloud ingestion is not initiated through an HTTP endpoint.
 - **Observability locally:** structured JSON logging to stdout is sufficient — no need to stand up a metrics stack locally.
 - Full pipeline reproducible with docker compose up and the per-source run_once command above. Local development may use the Compose PostgreSQL instance; the deployed database host is Supabase (§X).
@@ -778,7 +780,7 @@ volumes:
 
 - **Free-plan constraints are deliberate:** Supabase Free currently includes a 500 MB database and can pause a project after one week of inactivity. Render Free web services spin down after 15 minutes without inbound traffic and typically take about a minute to wake; their local filesystem is ephemeral. Render static sites are free to deploy. This supports a portfolio/demo deployment, not an always-on production SLA.
 - **Database connectivity:** use the Supabase shared session-mode pooler for IPv4-compatible connections from GitHub-hosted runners; verify a real database connection when the Phase 10 workflow is wired. Do not assume the local Docker database is reachable from a hosted runner.
-- **Scheduled workflow placement:** GitHub Actions scheduled workflows run only when the workflow file exists on the repository's default branch and execute from that branch. Enabling the Phase 10 schedule therefore requires the owner-approved integration of the workflow into the default branch; main remains untouched until that approval.
+- **Scheduled workflow placement:** GitHub Actions scheduled workflows run only when workflow files exist on the repository's default branch and scheduled jobs execute from that branch. The ingestion workflow runs every six hours; the nightly analysis workflow computes signals, affinity and recommendations. The analysis workflow also supports manual `workflow_dispatch`, optionally including due ingestion. Enabling automatic schedules requires owner-approved integration into the default branch; `main` remains untouched until that approval.
 - **Why not Render Cron or Render Postgres:** the free Render plan does not support cron jobs, and free Render Postgres expires after 30 days. GitHub Actions is the scheduled runner in Phase 10, and Supabase is the persistent database host.
 - **Secrets:** source API tokens and database credentials live only in local environment variables during development and platform/repository-managed secrets when deployed; never commit them or store provider credentials in sources.config.
 - **Logs/metrics:** platform-native log aggregation to start; a lightweight /metrics endpoint (Prometheus format) can be added without new infrastructure if needed later.
