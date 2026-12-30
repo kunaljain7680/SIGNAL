@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <script src="./config.js"></script>
-  <script defer src="./app.js?v=signal-auth-profile-session-fix-20261231"></script>
+  <script defer src="./app.js?v=signal-personalized-radar-20261231"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -159,13 +159,15 @@
             <div class="heading-actions"><button class="button button-secondary" data-page="profile">Edit profile <span>↗</span></button><button class="button button-primary" id="recommendation-refresh">Refresh radar <span>↻</span></button></div>
           </div>
           <div class="recommendation-tabs" id="recommendation-tabs">
-            <button class="filter-tab active" data-category="">All <span id="tab-all">—</span></button>
+            <button class="filter-tab active" data-category="BEST_FIT">Best fit <span id="tab-best-fit">—</span></button>
             <button class="filter-tab" data-category="LEARN_NOW">Learn now <span id="tab-learn">—</span></button>
             <button class="filter-tab" data-category="WATCH">Watch <span id="tab-watch">—</span></button>
             <button class="filter-tab" data-category="LATER">Later <span id="tab-later">—</span></button>
             <button class="filter-tab" data-category="HYPE_RISK">Hype risk <span id="tab-hype">—</span></button>
+            <button class="filter-tab" data-category="">Full radar <span id="tab-all">—</span></button>
           </div>
           <div id="recommendation-status" class="recommendation-status hidden" role="status" aria-live="polite"></div>
+          <div id="recommendation-fit-note" class="recommendation-fit-note hidden" role="note"></div>
           <div id="recommendation-list" class="recommendation-list">
             <div class="auth-empty"><span class="empty-orb">✳</span><h3>Your personalized radar starts with you.</h3><p>Sign in to save your career goal, domains and skills. SIGNAL will compare that profile against persisted technology signals.</p><button class="button button-primary" id="recommendation-signin">Sign in / create account <span>→</span></button></div>
           </div>
@@ -186,7 +188,8 @@
               <form id="profile-form" class="form-grid">
                 <label class="field full"><span>CAREER GOAL</span><textarea id="career-goal" rows="3" maxlength="1000" placeholder="e.g. Become a strong backend engineer working on distributed systems and AI platforms."></textarea></label>
                 <label class="field"><span>EXPERIENCE LEVEL</span><select id="experience-level"><option value="junior">Junior</option><option value="mid">Mid-level</option><option value="senior">Senior</option></select></label>
-                <label class="field"><span>TARGET DOMAINS</span><input id="target-domains" type="text" placeholder="backend, AI, platform"><small class="field-hint">Broad areas you want SIGNAL to prioritize.</small></label>
+                <label class="field"><span>TARGET DOMAINS</span><input id="target-domains" type="text" placeholder="backend, ai, platform"><small class="field-hint">Choose tags from the live technology catalogue or type your own.</small></label>
+                <div class="domain-suggestions-wrap full"><span class="field-hint">POPULAR CATALOGUE DOMAINS · CLICK TO ADD OR REMOVE</span><div id="profile-domain-suggestions" class="domain-suggestions" aria-label="Suggested target domains"></div></div>
                 <label class="field full"><span>INTERESTS</span><input id="interests" type="text" placeholder="API design, databases, LLM infrastructure"><small class="field-hint">Use broad topics here. To track a specific technology such as C++, search it in Explore and request it if it is not in the catalogue.</small></label>
                 <div class="form-footer full"><span id="profile-save-status" class="muted-text">Changes affect future recommendation runs.</span><button class="button button-primary" type="submit">Save profile <span>→</span></button></div>
               </form>
