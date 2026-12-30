@@ -93,7 +93,7 @@ Optional keys:
 - SIGNAL_ADMIN_TOKEN: protected candidate review and operational recovery.
 - SMTP_HOST / SMTP_PORT / SMTP_USERNAME / SMTP_PASSWORD / SMTP_FROM_EMAIL: outbound mail for signup verification and password reset. Use an SMTP provider's app password where required; never commit these credentials.
 
-The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written. The original 28 technologies were a curated seed, not a catalogue limit: this branch expands that seed with 40 curated entries (68 seeded technologies total). New technology requests remain pending until a human approves them; missing AI credentials never auto-create canonical entries.
+The deterministic pipeline runs without AI keys. Missing keys skip AI enrichment; no placeholder classifications or embeddings are written. The original 28 technologies were a curated seed, not a catalogue limit: this branch expands that seed with 41 curated entries (69 seeded technologies total). New technology requests remain pending until a human approves them; missing AI credentials never auto-create canonical entries.
 
 Email verification and password recovery require SMTP settings. Existing accounts are retained as verified. New registrations return a verification-code step and cannot sign in until verified. OTPs are short-lived, purpose-bound, attempt-limited and stored as keyed hashes; password resets increment the user's token version and invalidate existing sessions. If SMTP is not configured, registration and password-reset requests return a clear configuration error instead of silently pretending an email was sent.
 

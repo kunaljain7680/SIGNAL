@@ -29,7 +29,7 @@ class TestCatalogueExpansionMigration(unittest.TestCase):
         ))
 
     def test_catalogue_expansion_adds_forty_curated_technologies(self):
-        self.assertEqual(len(self.technologies), 40)
+        self.assertEqual(len(self.technologies), 41)
         slugs = [technology[1] for technology in self.technologies]
         self.assertEqual(len(slugs), len(set(slugs)))
         self.assertIn(("C++", "cpp", "General-purpose systems programming language with broad use in performance-critical software.", ["language", "systems", "backend"], 120), self.technologies)
