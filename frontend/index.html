@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <script src="./config.js"></script>
-  <script defer src="./app.js"></script>
+  <script defer src="./app.js?v=signal-auth-profile-session-fix-20261231"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -250,7 +250,7 @@
       <p class="modal-copy">Create an account to save your career profile, skill graph and recommendations.</p>
       <div class="auth-switch"><button class="active" data-auth-mode="login">Sign in</button><button data-auth-mode="register">Create account</button></div>
       <form id="auth-form" class="form-grid">
-        <label class="field full hidden" id="auth-display-name-field"><span>DISPLAY NAME</span><input id="auth-display-name" type="text" autocomplete="name" minlength="2" maxlength="80" placeholder="How should we address you?"></label>
+        <label class="field full hidden" id="auth-display-name-field"><span>DISPLAY NAME (OPTIONAL)</span><input id="auth-display-name" type="text" autocomplete="name" minlength="2" maxlength="80" placeholder="Leave blank to use your email name"></label>
         <label class="field full"><span>EMAIL</span><input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
         <label class="field full"><span>PASSWORD</span><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters"></label>
         <p class="auth-password-hint full" id="auth-password-hint">Use your account password to continue.</p>
